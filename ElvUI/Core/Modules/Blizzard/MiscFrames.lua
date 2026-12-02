@@ -69,10 +69,6 @@ function BL:HandleMiscFrames()
 	hooksecurefunc(durability, 'SetPoint', Durability_SetPoint)
 	Durability_SetPoint(durability)
 
-	-- kill the ui scale option
-	_G.Advanced_UseUIScale:Kill()
-	_G.Advanced_UIScaleSlider:Kill()
-
 	-- gm ticket status
 	_G.TicketStatusFrame:ClearAllPoints()
 	_G.TicketStatusFrame:SetPoint('TOPLEFT', E.UIParent, 'TOPLEFT', 250, -5)

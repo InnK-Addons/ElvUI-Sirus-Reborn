@@ -8,7 +8,6 @@
 	<Script file="Bags.lua"/>
 	<Script file="Barber.lua"/>
 	<Script file="BattlePass.lua"/>
-	<Script file="Binding.lua"/>
 	<Script file="BlackMarket.lua"/>
 	<Script file="BlizzardOptions.lua"/>
 	<Script file="Calendar.lua"/>

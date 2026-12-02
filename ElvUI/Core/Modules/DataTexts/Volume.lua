@@ -10,7 +10,6 @@ local tinsert = tinsert
 local GetCVar = GetCVar
 local GetCVarBool = GetCVarBool
 local IsShiftKeyDown = IsShiftKeyDown
-local ToggleFrame = ToggleFrame
 
 local Sound_GameSystem_GetOutputDriverNameByIndex = Sound_GameSystem_GetOutputDriverNameByIndex
 local Sound_GameSystem_GetNumOutputDrivers = Sound_GameSystem_GetNumOutputDrivers
@@ -136,7 +135,7 @@ end
 local function OnClick(self, button)
 	if button == 'LeftButton' then
 		if IsShiftKeyDown() then
-			ToggleFrame(_G.AudioOptionsFrame)
+			_G.AudioOptionsFrame_Toggle()
 			return
 		end
 

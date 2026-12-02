@@ -1006,6 +1006,11 @@ function S:HandleSirusSearchRow(searchBox, filterButton)
 	end
 end
 
+function S:ClearSirusBackdropFill(frame)
+	frame.backdrop.customBackdropAlpha = 0
+	frame.backdrop:SetBackdropColor(0, 0, 0, 0)
+end
+
 function S:HandleSirusScrollBar(scrollBar)
 	if not scrollBar or scrollBar.sirusStyled then return end
 	scrollBar.sirusStyled = true
@@ -1021,7 +1026,7 @@ function S:HandleSirusScrollBar(scrollBar)
 		end
 
 		local thumb = track.Thumb
-		thumb:StripTextures()
+		thumb:StripTextures(nil, true)
 		thumb:CreateBackdrop(nil, true, true, nil, nil, nil, nil, nil, (scrollBar:GetFrameLevel() or 0) + 1)
 		if thumb.backdrop then
 			thumb.backdrop:ClearAllPoints()

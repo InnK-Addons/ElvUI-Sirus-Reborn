@@ -12,7 +12,6 @@ local toggles = {
 	bags = L["Bags"],
 	bgmap = L["BG Map"],
 	bgscore = L["BG Score"],
-	binding = L["KEY_BINDINGS"],
 	blizzardOptions = L["INTERFACE_OPTIONS"],
 	character = L["Character Frame"],
 	chooseitem = L["Choose Item"],

@@ -564,4 +564,4 @@ local function LoadSkin()
 	end
 end
 
-S:AddCallback("Skin_Blizzard_AuctionUI", LoadSkin)
+S:AddCallbackForAddon("Blizzard_AuctionHouseUI", "Skin_Blizzard_AuctionUI", LoadSkin)

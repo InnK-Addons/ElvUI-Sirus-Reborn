@@ -117,21 +117,28 @@ end
 function NP:GetSirusStackLayout()
 	if not NP:IsSirusNameplates() then return end
 
-	local control = _G.InterfaceOptionsNamesPanelUnitNameplatesStackLayout
+	if GetCVar("nameplateAllowOverlap") == "1" then
+		return "OVERLAP"
+	elseif GetCVar("nameplateStackMode") == "0" then
+		return "PILE"
+	end
 
-	return control and control:GetValue()
+	return "COLUMN"
 end
 
 function NP:HookSirusStackLayout()
-	local control = _G.InterfaceOptionsNamesPanelUnitNameplatesStackLayout
-	if NP.sirusStackLayoutHooked or type(control) ~= "table" or type(control.SetValue) ~= "function" then return end
+	local registry = _G.CVarCallbackRegistry
+	if NP.sirusStackLayoutHooked or not registry then return end
 
 	NP.sirusStackLayoutHooked = true
 
-	hooksecurefunc(control, "SetValue", function()
+	local function OnStackLayoutChanged()
 		NP.sirusStackHeight = nil
 		NP:UpdateClickableSizes()
-	end)
+	end
+
+	registry:RegisterCallback("nameplateAllowOverlap", OnStackLayoutChanged, NP)
+	registry:RegisterCallback("nameplateStackMode", OnStackLayoutChanged, NP)
 end
 
 function NP:HookSirusPlateSize()

@@ -4,351 +4,121 @@ local S = E:GetModule("Skins")
 --Lua functions
 local _G = _G
 local ipairs = ipairs
-local pcall, type, strfind = pcall, type, strfind
+local next = next
 --WoW API / Variables
-local InCombatLockdown = InCombatLockdown
 local hooksecurefunc = hooksecurefunc
+
+local function HandleSettingsButton(button)
+	if button and not button.isSkinned then
+		S:HandleButton(button, true)
+	end
+end
+
+local function HandleIconButton(button)
+	button.Background:SetAlpha(0)
+	button:SetTemplate()
+end
+
+local function HandleSettingsRow(frame)
+	if frame.Controls then
+		for _, control in next, frame.Controls do
+			if control.Buttons then
+				for _, button in next, control.Buttons do
+					HandleSettingsButton(button)
+				end
+			end
+		end
+	end
+
+	if frame.isSkinned then return end
+	frame.isSkinned = true
+
+	if frame.Checkbox then
+		S:HandleCheckBox(frame.Checkbox)
+		S:ClearSirusBackdropFill(frame.Checkbox)
+	end
+
+	local stepper = frame.SliderWithSteppers
+	if stepper then
+		local slider = stepper.Slider
+		slider:ClearAllPoints()
+		slider:Point("LEFT", 19, 0)
+		slider:Point("RIGHT", -19, 0)
+		S:HandleSliderFrame(slider)
+
+		S:HandleNextPrevButton(stepper.Back, "left", nil, true)
+		S:HandleNextPrevButton(stepper.Forward, "right", nil, true)
+		stepper.Back:Size(16)
+		stepper.Forward:Size(16)
+	end
+
+	local control = frame.Control
+	if control and control.Dropdown then
+		HandleIconButton(control.Dropdown)
+
+		if control.IncrementButton then HandleIconButton(control.IncrementButton) end
+		if control.DecrementButton then HandleIconButton(control.DecrementButton) end
+	end
+
+	HandleSettingsButton(frame.Button)
+end
+
+local function HandleCategoryRow(frame)
+	if frame.isSkinned then return end
+	frame.isSkinned = true
+
+	if frame.Background and frame.Label then
+		frame.Background:SetAlpha(0)
+		frame:SetTemplate("Transparent")
+	end
+end
+
+local function UpdateSettingsList(scrollBox)
+	scrollBox:ForEachFrame(HandleSettingsRow)
+end
+
+local function UpdateCategoryList(scrollBox)
+	scrollBox:ForEachFrame(HandleCategoryRow)
+end
+
+S:AddCallbackForAddon("Blizzard_Settings_Shared", "Skin_Blizzard_Settings", function()
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.blizzardOptions then return end
+
+	local panel = _G.SettingsPanel
+	panel:StripTextures()
+	panel.Bg:StripTextures()
+	panel:CreateBackdrop("Transparent")
+
+	S:HandleCloseButton(panel.ClosePanelButton)
+	S:HandleEditBox(panel.SearchBox)
+
+	for _, tab in next, { panel.GameTab, panel.AddOnsTab } do
+		S:HandleTab(tab)
+		tab.Left:SetAlpha(0)
+		tab.Right:SetAlpha(0)
+		tab.Middle:SetAlpha(0)
+	end
+
+	HandleSettingsButton(panel.CloseButton)
+	HandleSettingsButton(panel.ApplyButton)
+
+	local categoryList = panel.CategoryList
+	categoryList:CreateBackdrop("Transparent")
+	categoryList.backdrop:Point("BOTTOMRIGHT", 10, -1)
+	S:HandleSirusScrollBar(categoryList.ScrollBar)
+	hooksecurefunc(categoryList.ScrollBox, "Update", UpdateCategoryList)
+	UpdateCategoryList(categoryList.ScrollBox)
+
+	local settingsList = panel.Container.SettingsList
+	panel.Container:CreateBackdrop("Transparent")
+	HandleSettingsButton(settingsList.Header.DefaultsButton)
+	S:HandleSirusScrollBar(settingsList.ScrollBar)
+	hooksecurefunc(settingsList.ScrollBox, "Update", UpdateSettingsList)
+	UpdateSettingsList(settingsList.ScrollBox)
+end)
 
 S:AddCallback("Skin_BlizzardOptions", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.blizzardOptions then return end
-
-	-- Game Menu Interface/Tabs
-	for i = 1, 2 do
-		local tab = _G["InterfaceOptionsFrameTab"..i]
-
-		tab:StripTextures()
-		S:HandleTab(tab)
-
-		tab.backdrop:SetTemplate("Transparent")
-		tab.backdrop:Point("TOPLEFT", 10, E.PixelMode and -4 or -6)
-		tab.backdrop:Point("BOTTOMRIGHT", -10, 1)
-
-		S:SetBackdropHitRect(tab)
-
-		if i == 1 then
-			tab:Point("BOTTOMLEFT", InterfaceOptionsFrameCategories, "TOPLEFT", -11, -2)
-		end
-	end
-
-	-- Game Menu Plus / Minus Buttons
-	for _, list in ipairs({InterfaceOptionsFrameCategories, InterfaceOptionsFrameAddOns}) do
-		for _, button in ipairs(list.buttons) do
-			S:HandleCollapseExpandButton(button.toggle, "+", nil, 0)
-		end
-	end
-
-	-- Interface Options Frame
-	local frames = {
-		InterfaceOptionsFrame,
-		AudioOptionsFrame,
-		VideoOptionsFrame
-	}
-	for _, frame in ipairs(frames) do
-		frame:SetTemplate("Transparent")
-		frame:SetClampedToScreen(true)
-		frame:SetMovable(true)
-		frame:EnableMouse(true)
-		frame:RegisterForDrag("LeftButton", "RightButton")
-		frame:SetScript("OnDragStart", function(self)
-			if InCombatLockdown() then return end
-
-			self:StartMoving()
-		end)
-		frame:SetScript("OnDragStop", function(self)
-			self:StopMovingOrSizing()
-		end)
-	end
-
-	local optionHeaders = {
-		InterfaceOptionsFrameHeader,
-		AudioOptionsFrameHeader,
-		VideoOptionsFrameHeader,
-	}
-	for _, header in ipairs(optionHeaders) do
-		header:StripTextures(true)
-		header:SetPoint("TOP", 0, 0)
-	end
-
-	local optionFrames = {
-		"InterfaceOptionsFrameCategories",
-		"InterfaceOptionsFrameAddOns",
-		"InterfaceOptionsFramePanelContainer",
-
-		"AudioOptionsFrameCategoryFrame",
-		"AudioOptionsFramePanelContainer",
-		"AudioOptionsSoundPanelPlayback",
-		"AudioOptionsSoundPanelHardware",
-		"AudioOptionsSoundPanelVolume",
-
-		"VideoOptionsFrameCategoryFrame",
-		"VideoOptionsFramePanelContainer",
-	}
-	for _, frame in ipairs(optionFrames) do
-		frame = _G[frame]
-		if frame then
-			frame:StripTextures()
-			frame:CreateBackdrop("Transparent")
-
-			if frame == VideoOptionsFramePanelContainer or frame == InterfaceOptionsFramePanelContainer then
-				frame.backdrop:SetPoint("TOPLEFT", 0, 0)
-				frame.backdrop:SetPoint("BOTTOMRIGHT", 0, 0)
-			else
-				frame.backdrop:Point("TOPLEFT", -1, 0)
-				frame.backdrop:Point("BOTTOMRIGHT", 0, 1)
-			end
-		end
-	end
-
-	local buttons = {
-		"InterfaceOptionsFrameDefaults",
-		"InterfaceOptionsFrameOkay",
-		"InterfaceOptionsFrameCancel",
-		"InterfaceOptionsHelpPanelResetTutorials",
-
-		"AudioOptionsFrameDefaults",
-		"AudioOptionsFrameOkay",
-		"AudioOptionsFrameCancel",
-
-		"VideoOptionsFrameDefaults",
-		"VideoOptionsFrameOkay",
-		"VideoOptionsFrameCancel",
-		"VideoOptionsFrameApply",
-	}
-	for _, button in ipairs(buttons) do
-		S:HandleButton(_G[button])
-	end
-
-	InterfaceOptionsFrameCategoriesList:StripTextures()
-	InterfaceOptionsFrameAddOnsList:StripTextures()
-
-	S:HandleSirusScrollBar(InterfaceOptionsFrameCategoriesListScrollBar)
-	S:HandleSirusScrollBar(InterfaceOptionsFrameAddOnsListScrollBar)
-
-	InterfaceOptionsFrameCategoriesListScrollBar:Point("TOPRIGHT", 0, -20)
-	InterfaceOptionsFrameCategoriesListScrollBar:Point("BOTTOMLEFT", 6, 19)
-
-	InterfaceOptionsFrameAddOnsListScrollBar:Point("TOPRIGHT", 1, -18)
-	InterfaceOptionsFrameAddOnsListScrollBar:Point("BOTTOMLEFT", 7, 19)
-
-	VideoOptionsFrameDefaults:Point("BOTTOMLEFT", 21, 16)
-	VideoOptionsFrameApply:Point("BOTTOMRIGHT", -22, 16)
-	VideoOptionsFrameCancel:Point("BOTTOMRIGHT", VideoOptionsFrameApply, "BOTTOMLEFT", -3, 0)
-	VideoOptionsFrameOkay:Point("BOTTOMRIGHT", VideoOptionsFrameCancel, "BOTTOMLEFT", -3, 0)
-
-	AudioOptionsFrameDefaults:Point("BOTTOMLEFT", 21, 16)
-	AudioOptionsFrameCancel:Point("BOTTOMRIGHT", -22, 16)
-	AudioOptionsFrameOkay:Point("BOTTOMRIGHT", AudioOptionsFrameCancel, "BOTTOMLEFT", -3, 0)
-
-	InterfaceOptionsFrameDefaults:Point("BOTTOMLEFT", 21, 16)
-	InterfaceOptionsFrameCancel:Point("BOTTOMRIGHT", -22, 16)
-	InterfaceOptionsFrameOkay:Point("BOTTOMRIGHT", InterfaceOptionsFrameCancel, "BOTTOMLEFT", -3, 0)
-
-	-- Generic sweep for the Sirus/AddOn option panels the lists above don't name
-	local optionContainers = {
-		"InterfaceOptionsFramePanelContainer",
-		"VideoOptionsFramePanelContainer",
-		"AudioOptionsFramePanelContainer"
-	}
-
-	local function GetPanelChildren(frame)
-		return { frame:GetChildren() }
-	end
-
-	local function GetDropDownMiddle(frame, name)
-		return frame.Middle or (name and _G[name.."Middle"])
-	end
-
-	local function IsDropDownFrame(frame, name)
-		if not GetDropDownMiddle(frame, name) then return end
-
-		return frame.Button or (name and (_G[name.."Button"] or _G[name.."_Button"]))
-	end
-
-	local function GetDropDownWidth(frame, name)
-		local middle = GetDropDownMiddle(frame, name)
-		local width = middle and middle.GetWidth and middle:GetWidth()
-
-		return width and width > 0 and (width + 50) or frame:GetWidth()
-	end
-
-	local function IsPanelButton(button, name)
-		local left = button.Left or (name and _G[name.."Left"])
-		local texture = left and left.GetTexture and left:GetTexture()
-
-		return type(texture) == "string" and strfind(texture, "UI%-Panel%-Button")
-	end
-
-	local function IsRadioButton(checkbox)
-		local normal = checkbox.GetNormalTexture and checkbox:GetNormalTexture()
-		local texture = normal and normal:GetTexture()
-
-		return type(texture) == "string" and strfind(texture, "UI%-RadioButton")
-	end
-
-	local function IsSliderSkinned(slider)
-		local thumb = slider.GetThumbTexture and slider:GetThumbTexture()
-
-		return thumb and thumb:GetTexture() == E.Media.Textures.Melli
-	end
-
-	local function SkinOptionChildren(frame, depth)
-		if depth > 8 then return end
-
-		local success, children = pcall(GetPanelChildren, frame)
-		if not success then return end
-
-		for _, child in ipairs(children) do
-			local objectType = child.GetObjectType and child:GetObjectType()
-			local name = child.GetName and child:GetName()
-			local dropdown
-
-			if objectType == "CheckButton" then
-				if IsRadioButton(child) then
-					S:HandleRadioButton(child)
-				else
-					S:HandleCheckBox(child)
-				end
-			elseif objectType == "Slider" then
-				if not IsSliderSkinned(child) and not (name and strfind(name, "ScrollBar")) then
-					S:HandleSliderFrame(child)
-				end
-			elseif objectType == "EditBox" then
-				S:HandleEditBox(child)
-			elseif objectType == "Button" then
-				if IsPanelButton(child, name) then
-					S:HandleButton(child)
-				end
-			elseif objectType == "Frame" then
-				dropdown = IsDropDownFrame(child, name)
-
-				if dropdown and not child.backdrop then
-					S:HandleDropDownBox(child, GetDropDownWidth(child, name))
-				end
-			end
-
-			if not dropdown then
-				SkinOptionChildren(child, depth + 1)
-			end
-		end
-	end
-
-	local function SkinOptionPanel(panel)
-		if type(panel) ~= "table" or not panel.GetObjectType then return end
-
-		SkinOptionChildren(panel, 0)
-	end
-
-	local function SkinOptionList(list)
-		if not (list and list.buttons) then return end
-
-		for _, button in ipairs(list.buttons) do
-			SkinOptionPanel(button.element)
-		end
-	end
-
-	local function SweepOptionPanels()
-		SkinOptionList(InterfaceOptionsFrameCategories)
-		SkinOptionList(InterfaceOptionsFrameAddOns)
-
-		if INTERFACEOPTIONS_ADDONCATEGORIES then
-			for _, panel in ipairs(INTERFACEOPTIONS_ADDONCATEGORIES) do
-				SkinOptionPanel(panel)
-			end
-		end
-
-		for _, container in ipairs(optionContainers) do
-			SkinOptionPanel(_G[container])
-		end
-	end
-
-	SweepOptionPanels()
-
-	Advanced_GammaSliderGrayScale:SetTexture([[Interface\OptionsFrame\21stepgrayscale]])
-
-	InterfaceOptionsFrame:HookScript("OnShow", SweepOptionPanels)
-	VideoOptionsFrame:HookScript("OnShow", SweepOptionPanels)
-	AudioOptionsFrame:HookScript("OnShow", SweepOptionPanels)
-
-	hooksecurefunc("InterfaceOptionsList_DisplayPanel", SkinOptionPanel)
-	hooksecurefunc("InterfaceOptions_AddCategory", SkinOptionPanel)
-
-	-- Mac Options
-	if E.IsMacClient then
-		S:HandleButton(GameMenuButtonMacOptions)
-
-		MacOptionsFrame:SetTemplate("Transparent")
-		MacOptionsFrameHeader:SetTexture("")
-		MacOptionsFrameHeader:SetPoint("TOP", 0, 0)
-
-		MacOptionsFrameMovieRecording:SetTemplate("Transparent")
-		MacOptionsITunesRemote:SetTemplate("Transparent")
-
-		S:HandleDropDownBox(MacOptionsFrameResolutionDropDown)
-		S:HandleDropDownBox(MacOptionsFrameFramerateDropDown)
-		S:HandleDropDownBox(MacOptionsFrameCodecDropDown)
-
-		S:HandleSliderFrame(MacOptionsFrameQualitySlider)
-
-		for i = 1, 8 do
-			S:HandleCheckBox(_G["MacOptionsFrameCheckButton"..i])
-		end
-
-		S:HandleButton(MacOptionsButtonCompress)
-		S:HandleButton(MacOptionsFrameDefaults)
-		S:HandleButton(MacOptionsButtonKeybindings)
-		S:HandleButton(MacOptionsFrameOkay)
-		S:HandleButton(MacOptionsFrameCancel)
-
-		MacOptionsFrameMovieRecording:Point("TOPLEFT", 8, -43)
-		MacOptionsFrameMovieRecording:Width(410)
-		MacOptionsITunesRemote:Width(410)
-
-		MacOptionsFrameCheckButton1:Point("TOPLEFT", MacOptionsFrameResolutionDropDown, "TOPRIGHT", 11, 0)
-
-		MacOptionsButtonCompress:Height(22)
-
-		MacOptionsFrameDefaults:Height(22)
-		MacOptionsButtonKeybindings:Size(101, 22)
-		MacOptionsFrameOkay:Height(22)
-		MacOptionsFrameCancel:Height(22)
-
-		MacOptionsFrameDefaults:Point("BOTTOMLEFT", 8, 9)
-		MacOptionsButtonKeybindings:Point("TOPLEFT", MacOptionsFrameDefaults, "TOPRIGHT", 3, 0)
-		MacOptionsFrameOkay:Point("RIGHT", MacOptionsFrameCancel, "LEFT", -3, 0)
-		MacOptionsFrameCancel:Point("BOTTOMRIGHT", -8, 9)
-
-		-- CompressFrame
-		MacOptionsCompressFrame:SetTemplate("Transparent")
-
-		MacOptionsCompressFrameHeader:SetTexture("")
-		MacOptionsCompressFrameHeader:SetPoint("TOP", 0, 0)
-
-		S:HandleButton(MacOptionsCompressFrameDelete)
-		S:HandleButton(MacOptionsCompressFrameSkip)
-		S:HandleButton(MacOptionsCompressFrameCompress)
-
-		-- CancelFrame
-		MacOptionsCancelFrame:SetTemplate("Transparent")
-
-		MacOptionsCancelFrameHeader:SetTexture("")
-		MacOptionsCancelFrameHeader:SetPoint("TOP", 0, 0)
-
-		S:HandleButton(MacOptionsCancelFrameYes)
-		S:HandleButton(MacOptionsCancelFrameNo)
-
-		-- ProgressFrame
-		MovieProgressBar:GetChildren():SetBackdrop(nil)
-		S:HandleStatusBar(MovieProgressBar)
-
-		S:HandleCloseButton(MovieRecordingCancelButton)
-		MovieRecordingCancelButton:SetTemplate("Transparent")
-		MovieRecordingCancelButton:Size(22)
-		MovieRecordingCancelButton:Point("RIGHT", 2, 0)
-		MovieRecordingCancelButton:SetHitRectInsets(0, 0, 0, 0)
-
-		MovieRecordingCancelButton:HookScript("OnEnter", S.SetModifiedBackdrop)
-		MovieRecordingCancelButton:HookScript("OnLeave", S.SetOriginalBackdrop)
-	end
 
 	-- Chat Config
 	ChatConfigFrame:StripTextures()

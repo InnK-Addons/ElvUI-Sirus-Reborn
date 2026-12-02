@@ -1545,22 +1545,6 @@ function UF:ToggleTransparentStatusBar(isTransparent, statusBar, backdropTex, ad
 	end
 end
 
-local function HideOptionsCategory(label)
-	if not label then return end
-
-	local index = 1
-	local button = _G["InterfaceOptionsFrameCategoriesButton"..index]
-	while button do
-		if button:GetText() == label then
-			button:SetScale(0.0001)
-			return
-		end
-
-		index = index + 1
-		button = _G["InterfaceOptionsFrameCategoriesButton"..index]
-	end
-end
-
 function UF:Initialize()
 	UF.db = E.db.unitframe
 	UF.thinBorders = UF.db.thinBorders or E.PixelMode
@@ -1582,38 +1566,7 @@ function UF:Initialize()
 	UF:LoadUnits()
 	UF:RegisterEvent("PLAYER_ENTERING_WORLD")
 
-	if E.private.unitframe.disabledBlizzardFrames.arena and E.private.unitframe.disabledBlizzardFrames.focus and E.private.unitframe.disabledBlizzardFrames.party then
-		HideOptionsCategory(_G.UNITFRAME_LABEL)
-	end
-
-	if E.private.unitframe.disabledBlizzardFrames.player then
-		InterfaceOptionsStatusTextPanelPlayer:SetScale(0.0001)
-		InterfaceOptionsStatusTextPanelPlayer:SetAlpha(0)
-		InterfaceOptionsStatusTextPanelPet:SetScale(0.0001)
-		InterfaceOptionsStatusTextPanelPet:SetAlpha(0)
-	end
-
-	if E.private.unitframe.disabledBlizzardFrames.target then
-		InterfaceOptionsStatusTextPanelTarget:SetScale(0.0001)
-		InterfaceOptionsStatusTextPanelTarget:SetAlpha(0)
-		InterfaceOptionsCombatPanelEnemyCastBarsOnPortrait:SetAlpha(0)
-		InterfaceOptionsCombatPanelEnemyCastBarsOnPortrait:EnableMouse(false)
-		InterfaceOptionsCombatPanelEnemyCastBarsOnNameplates:ClearAllPoints()
-		InterfaceOptionsCombatPanelEnemyCastBarsOnNameplates:Point(InterfaceOptionsCombatPanelEnemyCastBarsOnPortrait:GetPoint())
-		InterfaceOptionsCombatPanelTargetOfTarget:SetAlpha(0)
-		InterfaceOptionsCombatPanelTargetOfTarget:EnableMouse(false)
-		InterfaceOptionsCombatPanelTOTDropDown:SetAlpha(0)
-		InterfaceOptionsCombatPanelTOTDropDown:EnableMouse(false)
-		InterfaceOptionsCombatPanelTOTDropDownButton:EnableMouse(false)
-		InterfaceOptionsDisplayPanelShowAggroPercentage:SetScale(0.0001)
-		InterfaceOptionsDisplayPanelShowAggroPercentage:SetAlpha(0)
-	end
-
 	if E.private.unitframe.disabledBlizzardFrames.party then
-		InterfaceOptionsStatusTextPanelParty:SetScale(0.0001)
-		InterfaceOptionsStatusTextPanelParty:SetAlpha(0)
-		HideOptionsCategory(_G.COMPACT_UNIT_FRAME_PROFILES_LABEL)
-
 		HandleFrame(_G.CompactRaidFrameContainer)
 		HandleFrame(_G.CompactRaidFrameManager)
 

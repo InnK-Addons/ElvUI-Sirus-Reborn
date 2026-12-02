@@ -81,7 +81,6 @@ V.skins = {
 		battlePass = true,
 		bgmap = true,
 		bgscore = true,
-		binding = true,
 		blizzardOptions = true,
 		calendar = true,
 		character = true,

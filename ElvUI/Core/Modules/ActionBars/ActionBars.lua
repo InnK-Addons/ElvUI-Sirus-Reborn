@@ -738,23 +738,6 @@ function AB:Button_OnLeave(button)
 	AB:Bar_OnLeave(button:GetParent())
 end
 
-function AB:BlizzardOptionsPanel_OnEvent()
-	_G.InterfaceOptionsActionBarsPanelBottomRightText:SetFormattedText(L["Remove Bar %d Action Page"], 2)
-	_G.InterfaceOptionsActionBarsPanelBottomLeftText:SetFormattedText(L["Remove Bar %d Action Page"], 3)
-	_G.InterfaceOptionsActionBarsPanelRightTwoText:SetFormattedText(L["Remove Bar %d Action Page"], 4)
-	_G.InterfaceOptionsActionBarsPanelRightText:SetFormattedText(L["Remove Bar %d Action Page"], 5)
-
-	_G.InterfaceOptionsActionBarsPanelBottomRight:SetScript('OnEnter', nil)
-	_G.InterfaceOptionsActionBarsPanelBottomLeft:SetScript('OnEnter', nil)
-	_G.InterfaceOptionsActionBarsPanelRightTwo:SetScript('OnEnter', nil)
-	_G.InterfaceOptionsActionBarsPanelRight:SetScript('OnEnter', nil)
-
-	_G.InterfaceOptionsActionBarsPanelRightTwo:PointXY(0, -8)
-
-	_G.InterfaceOptionsActionBarsPanelSecureAbilityToggle:ClearAllPoints()
-	_G.InterfaceOptionsActionBarsPanelSecureAbilityToggle:Point('TOPLEFT', _G.InterfaceOptionsActionBarsPanelRightTwo, 'BOTTOMLEFT', 0, -8)
-end
-
 local function RegisterFadeUnitEvent(frame, event, unit1, unit2)
 	if not pcall(frame.RegisterUnitEvent, frame, event, unit1, unit2) then
 		frame:RegisterEvent(event)
@@ -909,19 +892,6 @@ do
 				end
 			end
 		end
-
-		E:LockMethod(_G.InterfaceOptionsActionBarsPanelRightTwoText, 'SetTextColor', 1, 1, 1)
-		_G.InterfaceOptionsActionBarsPanelAlwaysShowActionBars:EnableMouse(false)
-		_G.InterfaceOptionsActionBarsPanelAlwaysShowActionBars:SetAlpha(0)
-		_G.InterfaceOptionsActionBarsPanelLockActionBars:SetScale(0.0001)
-		_G.InterfaceOptionsActionBarsPanelLockActionBars:SetAlpha(0)
-		_G.InterfaceOptionsStatusTextPanelXP:SetAlpha(0)
-		_G.InterfaceOptionsStatusTextPanelXP:SetScale(0.0001)
-		_G.InterfaceOptionsCombatPanelAutoSelfCast:Hide()
-		_G.InterfaceOptionsCombatPanelSelfCastKeyDropDown:Hide()
-		_G.InterfaceOptionsCombatPanelFocusCastKeyDropDown:Hide()
-
-		AB:SecureHook('BlizzardOptionsPanel_OnEvent')
 
 		if E.myclass ~= 'SHAMAN' then
 			for i = 1, 12 do
