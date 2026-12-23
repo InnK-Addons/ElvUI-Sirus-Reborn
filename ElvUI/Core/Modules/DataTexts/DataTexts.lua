@@ -15,7 +15,6 @@ local CloseDropDownMenus = CloseDropDownMenus
 local CreateFrame = CreateFrame
 local GetArenaCurrency = GetArenaCurrency
 local GetHonorCurrency = GetHonorCurrency
-local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
 local GetCurrencyListSize = GetCurrencyListSize
 local GetCurrencyListInfo = GetCurrencyListInfo
 local GetExpansionLevel = GetExpansionLevel
@@ -755,85 +754,89 @@ end
 
 function DT:PopulateData()
 	local listSize, i = GetCurrencyListSize(), 1
+	if DT.updatingCurrencies then return end
+	if listSize == 0 then
+		DT.currenciesReady = false
+		return
+	end
+	DT.updatingCurrencies = true
 
-	local headerIndex
-	while listSize >= i do
+	local defaults = G.datatexts.settings.Currencies
+	local settings = E.global.datatexts.settings.Currencies
+	wipe(defaults.tooltipData)
+	wipe(settings.tooltipData)
+	for key in pairs(DT.CurrencyList) do
+		if tonumber(key) then DT.CurrencyList[key] = nil end
+	end
+	local headerIndex, ready, hasCurrency = nil, true, false
+	while i <= listSize do
 		local info = DT:CurrencyListInfo(i)
-
-		if info.isHeader then
+		if info.name and info.isHeader then
 			if not info.isHeaderExpanded then
 				ExpandCurrencyList(i, 1)
-				Collapsed[info.name] = true
-
+				Collapsed[#Collapsed + 1] = i
 				listSize = GetCurrencyListSize()
 			end
 
-			G.datatexts.settings.Currencies.tooltipData[i] = { info.name, nil, nil, (info.name == expansion or info.name == MISCELLANEOUS) or strfind(info.name, LFG_TYPE_DUNGEON) }
-			E.global.datatexts.settings.Currencies.tooltipData[i] = { info.name, nil, nil, E.global.datatexts.settings.Currencies.headers }
-
-			headerIndex = i
-		elseif info.name then
-			local currencyID = info.itemID
-			if currencyID then
-				if DT.CurrencyList then
-					DT.CurrencyList[tostring(currencyID)] = info.name
-				end
-
-				G.datatexts.settings.Currencies.tooltipData[i] = { info.name, currencyID, headerIndex, G.datatexts.settings.Currencies.tooltipData[headerIndex][4] }
-				G.datatexts.settings.Currencies.idEnable[currencyID] = G.datatexts.settings.Currencies.tooltipData[headerIndex][4]
-				E.global.datatexts.settings.Currencies.idEnable[currencyID] = E.global.datatexts.settings.Currencies.idEnable[currencyID] == nil and G.datatexts.settings.Currencies.idEnable[currencyID] or E.global.datatexts.settings.Currencies.idEnable[currencyID]
-				E.global.datatexts.settings.Currencies.tooltipData[i] = { info.name, currencyID, headerIndex, E.global.datatexts.settings.Currencies.idEnable[currencyID] }
-			end
+			headerIndex = #defaults.tooltipData + 1
+			local enabled = info.name == expansion or info.name == MISCELLANEOUS or not not (LFG_TYPE_DUNGEON and strfind(info.name, LFG_TYPE_DUNGEON, 1, true))
+			defaults.tooltipData[headerIndex] = { info.name, nil, nil, enabled }
+			settings.tooltipData[headerIndex] = { info.name, nil, nil, settings.headers }
+		elseif info.name and info.itemID and headerIndex then
+			local id = info.itemID
+			hasCurrency = true
+			DT.CurrencyList[tostring(id)] = info.name
+			local enabled = defaults.tooltipData[headerIndex][4]
+			defaults.idEnable[id] = enabled
+			if settings.idEnable[id] == nil then settings.idEnable[id] = enabled end
+			local row = #defaults.tooltipData + 1
+			defaults.tooltipData[row] = { info.name, id, headerIndex, enabled }
+			settings.tooltipData[row] = { info.name, id, headerIndex, settings.idEnable[id] }
+		else
+			ready = false
 		end
-
 		i = i + 1
 	end
 
-	for k = 1, listSize do
-		local info = DT:CurrencyListInfo(k)
-		if not info.name then
-			break
-		elseif info.isHeader and info.isHeaderExpanded and Collapsed[info.name] then
-			ExpandCurrencyList(k, 0)
-		end
+	-- Restore from bottom to top so each index still addresses the original header.
+	for j = #Collapsed, 1, -1 do
+		ExpandCurrencyList(Collapsed[j], 0)
 	end
-
 	wipe(Collapsed)
+	DT.updatingCurrencies = nil
+	DT.currencyListSize = GetCurrencyListSize()
+	DT.currenciesReady = ready and hasCurrency
+	if DT.UpdateCurrencyOptions then DT:UpdateCurrencyOptions() end
 end
 
 function DT:CURRENCY_DISPLAY_UPDATE(_, currencyID)
-	if currencyID and not DT.CurrencyList[tostring(currencyID)] then
-		local _, name = DT:CurrencyInfo(currencyID)
-		if name then
-			DT:PopulateData()
-		end
+	if DT.updatingCurrencies then return end
+	if not DT.currenciesReady or DT.currencyListSize ~= GetCurrencyListSize() or (type(currencyID) == 'number' and currencyID > 0 and not DT.CurrencyList[tostring(currencyID)]) then
+		DT:PopulateData()
 	end
 end
 
 function DT:GetTokenIDFromItemID(index)
-    local listSize = GetCurrencyListSize()
-    for i = 1, listSize do
-        local _, _, _, _, _, _, _, _, id = GetCurrencyListInfo(i)
-        if id == index then
-            return i
-        end
-    end
-
-    return nil
+	local id = tonumber(index)
+	if not id then return end
+	for i = 1, GetCurrencyListSize() do
+		if DT:CurrencyListInfo(i).itemID == id then return i end
+	end
 end
 
 function DT:CurrencyListInfo(index)
 	local info = {}
-
-	info.name, info.isHeader, info.isHeaderExpanded, info.isUnused, info.isWatched, info.quantity, info.extraCurrencyType, info.iconFileID, info.itemID = GetCurrencyListInfo(index)
-
+	info.name, info.isHeader, info.isHeaderExpanded, info.isUnused, info.isWatched, info.quantity, info.iconFileID = GetCurrencyListInfo(index)
+	if info.name and not info.isHeader then info.itemID = E:GetCurrencyListID(index) end
 	return info
 end
 
 function DT:CurrencyInfo(id)
 	local info = {}
 
-	local name, quantity, icon, _, _, maxQuantity = GetCurrencyInfo(id)
+	local currencyID = (id == honorID and _G.HONOR_CURRENCY) or (id == arenaID and _G.CONQUEST_CURRENCY) or tonumber(id)
+	if not currencyID then return end
+	local name, quantity, icon, _, _, maxQuantity = GetCurrencyInfo(currencyID)
 	info.name, info.iconFileID = name, icon
 
 	local honorCur, honorMax = GetHonorCurrency()
@@ -848,12 +851,7 @@ function DT:CurrencyInfo(id)
 end
 
 function DT:BackpackCurrencyInfo(index)
-	local info, _ = {}
-
-	info.name, info.quantity, _, info.iconFileID, info.currencyTypesID = GetBackpackCurrencyInfo(index)
-	info.iconFileID = (info.currencyTypesID == honorID and honorTex..E.myfaction) or (info.currencyTypesID == arenaID and arenaTex) or info.iconFileID
-
-	return info, info and info.name
+	return E:GetBackpackCurrencyInfo(index)
 end
 
 function DT:PLAYER_ENTERING_WORLD()

@@ -9,6 +9,7 @@ local _G = _G
 local C_Item = C_Item
 local GetCurrentGuildBankTab = GetCurrentGuildBankTab
 local GetGuildBankItemLink = GetGuildBankItemLink
+local GetGuildBankItemInfo = GetGuildBankItemInfo
 local hooksecurefunc = hooksecurefunc
 
 local NUM_SLOTS_PER_GUILDBANK_GROUP = 14
@@ -16,7 +17,7 @@ local NUM_GUILDBANK_COLUMNS = 7
 
 local itemLevelTexts = setmetatable({}, { __mode = 'k' })
 
-function BL:GuildBank_ItemLevel(button)
+function BL:GuildBank_ItemLevel(button, itemlink)
 	local db = E.db.general.guildBank
 	if not db then return end
 
@@ -31,9 +32,7 @@ function BL:GuildBank_ItemLevel(button)
 	itemLevelText:FontTemplate(LSM:Fetch('font', db.itemLevelFont), db.itemLevelFontSize, db.itemLevelFontOutline)
 
 	local ilvl, r, g, b
-	local tab = (db.itemLevel or db.itemQuality) and GetCurrentGuildBankTab()
-	local itemlink = tab and GetGuildBankItemLink(tab, button:GetID())
-	if itemlink then
+	if itemlink and (db.itemLevel or db.itemQuality) then
 		local name, _, rarity, itemLevel, _, _, _, _, itemEquipLoc, _, _, _, classID, subClassID = C_Item.GetItemInfo(itemlink)
 		if not name then rarity, itemLevel, itemEquipLoc, classID, subClassID = nil, nil, nil, nil, nil end
         if rarity and rarity > 1 then
@@ -71,35 +70,65 @@ function BL:GuildBank_CountText(button)
 
 	local count = button.Count or _G[button:GetName()..'Count']
 	count:ClearAllPoints()
-	count:Point(db.countPosition, db.countxOffset, db.countyOffset)
+	local mark = button.knownRecipeMark
+	local shift = mark and mark:IsShown() and db.countPosition == 'BOTTOMRIGHT' and mark:GetWidth() or 0
+	count:Point(db.countPosition, db.countxOffset - shift, db.countyOffset)
 	count:FontTemplate(LSM:Fetch('font', db.countFont), db.countFontSize, db.countFontOutline)
 	count:SetTextColor(db.countFontColor.r, db.countFontColor.g, db.countFontColor.b)
 end
 
+function BL:GuildBank_KnownRecipe(button, tab, link)
+	local db = E.db.bags
+	local known = (db.knownRecipeDesaturate or db.knownRecipeMark) and B:IsKnownRecipeLink(link)
+	local icon = _G[button:GetName()..'IconTexture']
+	if known or button.knownRecipeDesaturated or B.SearchQuery then
+		local _, _, locked = GetGuildBankItemInfo(tab, button:GetID())
+		button.knownRecipeDesaturated = known and db.knownRecipeDesaturate
+		if B.SearchQuery then
+			B:SetGuildBankSlotSearch(button, link, B.SearchQuery, locked)
+		else
+			icon:SetDesaturated(locked or button.knownRecipeDesaturated or false)
+		end
+	end
+	B:SetKnownRecipeMark(button, icon, known and db.knownRecipeMark)
+end
+
+local updatePending
+
 function BL:GuildBank_Update()
+	updatePending = nil
 	local frame = _G.GuildBankFrame
 	if not frame or not frame:IsShown() then return end
 
-    if frame.inset then
-        frame.inset:Point('BOTTOMRIGHT', frame.mode ~= 'bank' and -29 or -8, 62)
-    end
+	if frame.inset then
+		frame.inset:Point('BOTTOMRIGHT', frame.mode ~= 'bank' and -29 or -8, 62)
+	end
+	if frame.mode ~= 'bank' then return end
+	_G.GuildBankColumn1:Point('TOPLEFT', 20, -70)
 
-    if frame.mode ~= 'bank' then
-        return
-    else
-        _G.GuildBankColumn1:Point('TOPLEFT', 20, -70)
-    end
-
+	local db, bags = E.db.general.guildBank, E.db.bags
+	local needLinks = B.SearchQuery or (db and (db.itemLevel or db.itemQuality)) or bags.knownRecipeMark or bags.knownRecipeDesaturate
+	local tab = GetCurrentGuildBankTab()
 	for i = 1, NUM_GUILDBANK_COLUMNS do
 		for x = 1, NUM_SLOTS_PER_GUILDBANK_GROUP do
 			local button = _G['GuildBankColumn'..i..'Button'..x]
 
-			BL:GuildBank_ItemLevel(button)
+			local link = needLinks and GetGuildBankItemLink(tab, button:GetID())
+			BL:GuildBank_ItemLevel(button, link)
+			BL:GuildBank_KnownRecipe(button, tab, link)
 			BL:GuildBank_CountText(button)
 		end
 	end
 end
 
+local function RefreshGuildBank()
+	if updatePending then BL:GuildBank_Update() end
+end
+
 function BL:ImproveGuildBank()
-	hooksecurefunc('GuildBankFrame_Update', BL.GuildBank_Update)
+	hooksecurefunc('GuildBankFrame_Update', function()
+		if updatePending or not _G.GuildBankFrame:IsShown() then return end
+		updatePending = true
+		RunNextFrame(RefreshGuildBank)
+	end)
 end

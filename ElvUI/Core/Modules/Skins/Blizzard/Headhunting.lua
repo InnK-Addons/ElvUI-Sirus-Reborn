@@ -22,12 +22,12 @@ local function LoadSkin()
 	if HeadHuntingFrame.inset then HeadHuntingFrame.inset:StripTextures() end
 
 	if HeadHuntingFrame.Container then
-	S:HandleButton(HeadHuntingFrame.Container.HomeTab, true)
-	if HeadHuntingFrame.Container.HomeTab:GetFontString() then
-		HeadHuntingFrame.Container.HomeTab:GetFontString():FontTemplate()
-	end
-		S:HandleButton(HeadHuntingFrame.Container.AllTargetsTab, true)
-		S:HandleButton(HeadHuntingFrame.Container.YouTargetsTab, true)
+		local container = HeadHuntingFrame.Container
+		for _, tab in ipairs({ container.HomeTab, container.AllTargetsTab, container.YouTargetsTab }) do
+			S:HandleButton(tab, true)
+			S:HandleSelectedTexture(tab.selectedGlow)
+			if tab:GetFontString() then tab:GetFontString():FontTemplate() end
+		end
 	end
 
 	local function Panel_OnShow(self)
@@ -113,6 +113,17 @@ local function LoadSkin()
 		end
 		S:HandleEditBox(frame.NumKills)
 		S:HandleEditBox(frame.GoldPerKillsEditBox)
+		frame.GoldPerKillsEditBox.backdrop:Point("TOPLEFT", -4, 0)
+		frame.GoldPerKillsEditBox.backdrop:Point("BOTTOMRIGHT", 4, 0)
+
+		local name = frame:GetName()
+		for direction, key in next, { left = "NumKillsDecrementButton", right = "NumKillsIncrementButton" } do
+			local button = _G[name..key]
+			if button then
+				S:HandleNextPrevButton(button, direction)
+				button:Size(20)
+			end
+		end
 		S:HandleButton(frame.SetRewardButton)
 	end
 

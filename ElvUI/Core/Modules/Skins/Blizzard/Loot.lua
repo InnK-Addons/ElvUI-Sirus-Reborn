@@ -4,7 +4,7 @@ local LCG = E.Libs.CustomGlow
 
 local _G = _G
 
-local GetLootSlotInfo = E.GetLootSlotInfo
+local GetLootSlotInfo = _G.GetLootSlotInfo
 local IsFishingLoot = IsFishingLoot
 local UnitIsDead = UnitIsDead
 local UnitIsFriend = UnitIsFriend
@@ -38,44 +38,17 @@ function S:LootFrame()
 	end
 
 	hooksecurefunc('LootFrame_UpdateButton', function(index)
-		local numLootItems = LootFrame.numLootItems
-		--Logic to determine how many items to show per page
-		local numLootToShow = _G.LOOTFRAME_NUMBUTTONS
-		if LootFrame.AutoLootTable then
-			numLootItems = #LootFrame.AutoLootTable
-		end
-		if numLootItems > _G.LOOTFRAME_NUMBUTTONS then
-			numLootToShow = numLootToShow - 1 -- Make space for the page buttons
-		end
-
 		local button = _G['LootButton'..index]
-		local slot = (numLootToShow * (LootFrame.page - 1)) + index
-		if button and button:IsShown() then
-			local texture, _, isQuestItem, questId, isActive
-			if LootFrame.AutoLootTable then
-				local entry = LootFrame.AutoLootTable[slot]
-				if entry.hide then
-					button:Hide()
-					return
-				else
-					texture = entry.texture
-					isQuestItem = entry.isQuestItem
-					questId = entry.questId
-					isActive = entry.isActive
-				end
-			else
-				texture, _, _, _, _, _, isQuestItem, questId, isActive = GetLootSlotInfo(slot)
-			end
+		if not button or not button:IsShown() then return end
 
-			if texture then
-				if questId and not isActive then
-					LCG.ShowOverlayGlow(button)
-				elseif questId or isQuestItem then
-					LCG.ShowOverlayGlow(button)
-				else
-					LCG.HideOverlayGlow(button)
-				end
-			end
+		local isQuestItem, questId
+		if button.slot and button:IsEnabled() then
+			isQuestItem, questId = select(6, GetLootSlotInfo(button.slot))
+		end
+		if questId or isQuestItem then
+			LCG.ShowOverlayGlow(button)
+		else
+			LCG.HideOverlayGlow(button)
 		end
 	end)
 

@@ -47,6 +47,7 @@ GenGen.textureGroup.inline = true
 GenGen.textureGroup.args.normTex = ACH:SharedMediaStatusbar(L["Primary Texture"], L["The texture that will be used mainly for statusbars."], 1, nil, nil, function(info, value) E.private.general[info[#info]] = value E:UpdateMedia() E:UpdateStatusBars() end)
 GenGen.textureGroup.args.glossTex = ACH:SharedMediaStatusbar(L["Secondary Texture"], L["This texture will get used on objects like chat windows and dropdown menus."], 2, nil, nil, function(info, value) E.private.general[info[#info]] = value E:UpdateMedia() E:UpdateFrameTemplates() end)
 GenGen.textureGroup.args.applyTextureToAll = ACH:Execute(L["Copy Primary Texture"], L["Replaces the StatusBar texture setting on Unitframes and Nameplates with the primary texture."], 3, function() E.db.unitframe.statusbar, E.db.nameplates.statusbar = E.private.general.normTex, E.private.general.normTex UF:Update_StatusBars() NP:ConfigureAll() end)
+GenGen.textureGroup.args.raidIconStyle = ACH:Select(L["Raid Icon Style"], L["Choose the style of the raid target icons. Every style previews all eight markers."], 4, E.GetRaidIconStyleValues, nil, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value E:UpdateRaidIcons() end)
 
 GenGen.colorsGroup = ACH:Group(L["Colors"], nil, 30, nil, function(info) local t, d = E.db.general[info[#info]], P.general[info[#info]] return t.r, t.g, t.b, t.a, d.r, d.g, d.b, d.a end, function(info, r, g, b, a) local setting = info[#info] local t = E.db.general[setting] t.r, t.g, t.b, t.a = r, g, b, a E:UpdateMedia() if setting == 'bordercolor' then E:UpdateBorderColors() elseif setting == 'backdropcolor' or setting == 'backdropfadecolor' then E:UpdateBackdropColors() end end)
 GenGen.colorsGroup.inline = true
@@ -78,13 +79,19 @@ GenGen.gameMenuGroup = ACH:Group(L["Game Menu"], nil, 70, nil, function(info) re
 GenGen.gameMenuGroup.inline = true
 GenGen.gameMenuGroup.args.gameMenuScale = ACH:Range(L["Scale"], L["Change the scale of the Game Menu which shows up when you press ESC."], 1, { min = 0.25, max = 1.50, step = 0.000000000000001, bigStep = 0.01 })
 
+GenGen.moversGroup = ACH:Group(L["Movers"], nil, 75)
+GenGen.moversGroup.inline = true
+GenGen.moversGroup.args.moverTransparency = ACH:Range(L["Mover Transparency"], L["Changes the transparency of all the movers."], 1, { min = 0.1, max = 1, step = 0.01, isPercent = true }, nil, nil, function(info, value) E.db.general[info[#info]] = value E:UpdateMoverTransparency() end)
+
 GenGen.automation = ACH:Group(L["Automation"], nil, 80)
 GenGen.automation.inline = true
 
 GenGen.automation.args.interruptAnnounce = ACH:Select(L["Announce Interrupts"], L["Announce when you interrupt a spell to the specified chat channel."], 1, { NONE = L["None"], SAY = L["Say"], YELL = L["Yell"], PARTY = L["Party Only"], RAID = L["Party / Raid"], RAID_ONLY = L["Raid Only"], EMOTE = L["CHAT_MSG_EMOTE"] }, nil, nil, nil, function(info, value) E.db.general[info[#info]] = value if value == 'NONE' then M:UnregisterEvent('COMBAT_LOG_EVENT_UNFILTERED') else M:RegisterEvent('COMBAT_LOG_EVENT_UNFILTERED') end end)
 GenGen.automation.args.autoAcceptInvite = ACH:Toggle(L["Accept Invites"], L["Automatically accept invites from guild/friends."], 2)
-GenGen.automation.args.autoTrackReputation = ACH:Toggle(L["Auto Track Reputation"], nil, 4)
+GenGen.automation.args.autoTrackReputation = ACH:Toggle(L["Auto Track Reputation"], L["Automatically change your watched faction on the reputation bar to the faction you gained or lost reputation with."], 4)
 GenGen.automation.args.autoRepair = ACH:Select(L["Auto Repair"], L["Automatically repair using the following method when visiting a merchant."], 5, { NONE = L["None"], GUILD = L["Guild"], PLAYER = L["Player"] })
+GenGen.automation.args.pvpAutoRelease = ACH:Toggle(L["PvP Autorelease"], L["Automatically release body when killed inside a battleground."], 6)
+GenGen.automation.args.declineDuel = ACH:Toggle(L["Decline Duel"], L["Automatically decline all duel requests."], 7)
 
 General.fonts = ACH:Group(L["Fonts"], nil, 10, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value end)
 local Fonts = General.fonts.args
@@ -212,7 +219,9 @@ blizz.general.args.resurrectSound = ACH:Toggle(L["Resurrect Sound"], L["Enable t
 blizz.general.args.loot = ACH:Toggle(L["Loot Frame"], L["Enable/Disable the loot frame."], 7, nil, nil, nil, function(info) return E.private.general[info[#info]] end, function(info, value) E.private.general[info[#info]] = value E.ShowPopup = true end)
 blizz.general.args.hideZoneText = ACH:Toggle(L["Hide Zone Text"], L["Enable/Disable the on-screen zone text when you change zones."], 8, nil, nil, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value; M:ZoneTextToggle() end)
 blizz.general.args.hideTutorialFrames = ACH:Toggle(L["Hide Tutorial Frames"], L["Hides the Sirus tutorial hints, help tips and the Battle Pass splash screen."], 9, nil, nil, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value; M:HideTutorialFrames() end)
-blizz.general.args.hideServerNews = ACH:Toggle(L["Hide Server News"], L["Automatically hide the server news popup when it appears."], 10, nil, nil, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value; M:HideServerNews() end)
+blizz.general.args.hideServerNews = ACH:Toggle(L["Auto Close Server News"], L["Close the server news popup a couple of seconds after it appears instead of blocking it."], 10, nil, nil, nil, function(info) return E.db.general[info[#info]] end, function(info, value) E.db.general[info[#info]] = value; M:HideServerNews() end)
+blizz.general.args.undressButton = ACH:Toggle(L["Undress Button"], L["Adds an Undress button to the Dressing Room."], 11, nil, nil, nil, nil, function(info, value) E.db.general[info[#info]] = value BL:UndressButtonToggle() end)
+blizz.general.args.modelControls = ACH:Toggle(L["Model Controls"], L["Use the mouse wheel to zoom, left-drag to rotate and right-drag to move the pet model in the character and stable windows."], 12, nil, nil, nil, function(info) return E.private.general[info[#info]] end, function(info, value) E.private.general[info[#info]] = value E.ShowPopup = true end)
 blizz.general.args.spacer1 = ACH:Spacer(14, 'full')
 blizz.general.args.vehicleSeatIndicatorSize = ACH:Range(L["Vehicle Seat Indicator Size"], nil, 15, { min = 64, max = 128, step = 4 }, nil, nil, function(info, value) E.db.general[info[#info]] = value BL:UpdateVehicleFrame() end)
 blizz.general.inline = true
@@ -220,6 +229,15 @@ blizz.general.inline = true
 blizz.quest = ACH:Group(L["Quests"], nil, 10)
 blizz.quest.args.questRewardMostValueIcon = ACH:Toggle(L["Mark Quest Reward"], L["Marks the most valuable quest reward with a gold coin."], 1)
 blizz.quest.args.questXPPercent = ACH:Toggle(L["XP Quest Percent"], nil, 2)
+blizz.quest.args.questRewardSelect = ACH:Toggle(L["Select Quest Reward"], L["Automatically select the quest reward with the highest vendor sell value."], 3)
+blizz.quest.args.showQuestLevel = ACH:Toggle(L["Show Quest Level"], L["Display the quest level in front of each quest title in the Quest Log."], 4, nil, nil, nil, nil, function(info, value) E.db.general[info[#info]] = value BL:QuestLevelToggle() end)
+if BL.InitializeMythicPlus then
+	blizz.quest.args.mythicPlusTracker = ACH:Toggle(L["Mythic+ Tracker"], L["Hide the quest list during keystone runs. The ElvUI tracker starts collapsed when SirusMythicPlus is loaded."], 5, nil, nil, nil, nil, function(info, value)
+		E.db.general[info[#info]] = value
+		BL:UpdateMythicPlus()
+	end)
+	blizz.quest.args.previewMythicPlus = ACH:Execute(L["Preview Mythic+ Tracker"], "/ekey", 6, function() BL:ToggleMythicPlusPreview() end)
+end
 blizz.quest.inline = true
 
 blizz.raidControl = ACH:Group(L["RAID_CONTROL"], nil, 30, nil, function(info) return E.db.general.raidUtility[info[#info]] end, function(info, value) E.db.general.raidUtility[info[#info]] = value end)
@@ -332,6 +350,9 @@ local function CharInfoSet(info, value)
 	if SK.UpdateCharacterEquipmentSockets then
 		SK:UpdateCharacterEquipmentSockets()
 	end
+	if SK.UpdateInspectEquipment then
+		SK:UpdateInspectEquipment()
+	end
 end
 local function CharInfoDisabled(key)
 	return function() return not E.db.general.characterInfo[key] end
@@ -344,6 +365,8 @@ blizz.characterInfo.args.gemsAndEnchants = ACH:Group(L["Gems and Enchants"], nil
 blizz.characterInfo.args.gemsAndEnchants.args.showGems = ACH:Toggle(L["Display Gems"], nil, 1)
 blizz.characterInfo.args.gemsAndEnchants.args.showEnchants = ACH:Toggle(L["Display Enchants"], nil, 2)
 blizz.characterInfo.args.gemsAndEnchants.args.highlightBlackDiamonds = ACH:Toggle(L["Highlight Black Diamonds"], L["Highlight items socketed with a black diamond without changing their quality borders."], 3)
+blizz.characterInfo.args.gemsAndEnchants.args.showTablets = ACH:Toggle(L["Display Ethnography"], nil, 4)
+blizz.characterInfo.args.gemsAndEnchants.args.showOnInspect = ACH:Toggle(L["Show on Inspect"], nil, 5)
 blizz.characterInfo.args.gemsAndEnchants.inline = true
 
 blizz.characterInfo.args.socketGroup = ACH:Group(L["Sockets"], nil, 2, nil, CharInfoGet, CharInfoSet, CharInfoDisabled("showGems"))
@@ -354,13 +377,21 @@ blizz.characterInfo.args.socketGroup.args.socketYOffset = ACH:Range(L["Y-Offset"
 blizz.characterInfo.args.socketGroup.inline = true
 
 blizz.characterInfo.args.enchantGroup = ACH:Group(L["Enchant Text"], nil, 3, nil, CharInfoGet, CharInfoSet, CharInfoDisabled("showEnchants"))
+local function EnchantIconStyle() return E.db.general.characterInfo.enchantStyle == "ICON" end
+blizz.characterInfo.args.enchantGroup.args.enchantStyle = ACH:Select(L["Display Style"], nil, 0, { TEXT = L["Text"], ICON = L["Icon"] })
 blizz.characterInfo.args.enchantGroup.args.enchantPosition = ACH:Select(L["Position"], nil, 1, characterInfoPositions)
 blizz.characterInfo.args.enchantGroup.args.enchantXOffset = ACH:Range(L["X-Offset"], nil, 2, { min = -120, max = 120, step = 1 })
 blizz.characterInfo.args.enchantGroup.args.enchantYOffset = ACH:Range(L["Y-Offset"], nil, 3, { min = -120, max = 120, step = 1 })
-blizz.characterInfo.args.enchantGroup.args.enchantFont = ACH:SharedMediaFont(L["Font"], nil, 4)
-blizz.characterInfo.args.enchantGroup.args.enchantFontSize = ACH:Range(L["Font Size"], nil, 5, C.Values.FontSize)
-blizz.characterInfo.args.enchantGroup.args.enchantFontOutline = ACH:FontFlags(L["Font Outline"], nil, 6)
+blizz.characterInfo.args.enchantGroup.args.enchantFont = ACH:SharedMediaFont(L["Font"], nil, 4, nil, nil, nil, nil, EnchantIconStyle)
+blizz.characterInfo.args.enchantGroup.args.enchantFontSize = ACH:Range(L["Font Size"], nil, 5, C.Values.FontSize, nil, nil, nil, nil, EnchantIconStyle)
+blizz.characterInfo.args.enchantGroup.args.enchantFontOutline = ACH:FontFlags(L["Font Outline"], nil, 6, nil, nil, nil, nil, EnchantIconStyle)
 blizz.characterInfo.args.enchantGroup.inline = true
+
+blizz.characterInfo.args.tabletGroup = ACH:Group(L["Ethnography Icon"], nil, 3.5, nil, CharInfoGet, CharInfoSet, CharInfoDisabled("showTablets"))
+blizz.characterInfo.args.tabletGroup.args.tabletPosition = ACH:Select(L["Position"], nil, 1, characterInfoPositions)
+blizz.characterInfo.args.tabletGroup.args.tabletXOffset = ACH:Range(L["X-Offset"], nil, 2, { min = -120, max = 120, step = 1 })
+blizz.characterInfo.args.tabletGroup.args.tabletYOffset = ACH:Range(L["Y-Offset"], nil, 3, { min = -120, max = 120, step = 1 })
+blizz.characterInfo.args.tabletGroup.inline = true
 
 blizz.characterInfo.args.itemLevelGroup = ACH:Group(L["Item Level"], nil, 4, nil, CharInfoGet, CharInfoSet)
 blizz.characterInfo.args.itemLevelGroup.args.showItemLevel = ACH:Toggle(L["Display Item Level"], nil, 1)
@@ -383,3 +414,9 @@ blizz.characterInfo.args.fontGroup.args.font = ACH:SharedMediaFont(L["Font"], ni
 blizz.characterInfo.args.fontGroup.args.fontSize = ACH:Range(L["Font Size"], nil, 2, C.Values.FontSize)
 blizz.characterInfo.args.fontGroup.args.fontOutline = ACH:FontFlags(L["Font Outline"], nil, 3)
 blizz.characterInfo.args.fontGroup.inline = true
+
+blizz.characterInfo.args.appearanceGroup = ACH:Group(L["Appearance"], nil, 7, nil, CharInfoGet, CharInfoSet)
+blizz.characterInfo.args.appearanceGroup.args.gearGradient = ACH:Toggle(L["Quality Gradient"], L["Show a strip in the item quality color behind the equipment slots."], 1)
+blizz.characterInfo.args.appearanceGroup.args.modelBackground = ACH:Select(L["Model Background"], nil, 2, { DEFAULT = L["Default"], HIDE = L["Hide"], CUSTOM = _G.CUSTOM, CLASS = L["Class"], Space = L["Space"], Castle = L["Castle"], ["Alliance-text"] = L["Alliance"], ["Horde-text"] = L["Horde"], ["Arena-bliz"] = L["Arena"], fxpw = "fxpw" })
+blizz.characterInfo.args.appearanceGroup.args.modelBackgroundCustom = ACH:Input(L["Custom Texture"], nil, 3, nil, "double", nil, nil, nil, function() return E.db.general.characterInfo.modelBackground ~= "CUSTOM" end)
+blizz.characterInfo.args.appearanceGroup.inline = true

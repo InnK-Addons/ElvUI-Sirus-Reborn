@@ -2,7 +2,7 @@ local E, L, V, P, G = unpack(ElvUI)
 local S = E:GetModule("Skins")
 
 local _G = _G
-local unpack, select = unpack, select
+local ipairs, unpack, select = ipairs, unpack, select
 local CreateFrame = CreateFrame
 local hooksecurefunc = hooksecurefunc
 local GetItemInfo = GetItemInfo
@@ -47,6 +47,15 @@ local function UpdateProfessionArt()
 	end
 end
 
+local function GetBorderColor(quality)
+	local color = quality and _G.BAG_ITEM_QUALITY_COLORS[quality]
+	if color then
+		return color.r, color.g, color.b
+	end
+
+	return unpack(E.media.bordercolor)
+end
+
 local function LoadSkin()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.tradeskill then return end
 
@@ -88,6 +97,7 @@ local function LoadSkin()
 		local skillButtonHighlight = _G["TradeSkillSkill"..i.."Highlight"]
 
 		S:HandleCollapseExpandButton(skillButton, "+", nil, nil, 1)
+		skillButton:SetFrameLevel(_G.TradeSkillHighlightFrame:GetFrameLevel() + 1)
 
 		if skillButtonHighlight then
 			E:LockMethod(skillButtonHighlight, "SetTexture", "")
@@ -122,7 +132,7 @@ local function LoadSkin()
 		icon.backdrop:SetOutside(icon)
 
 		icon:SetTexCoords()
-		icon:SetDrawLayer("OVERLAY")
+		icon:SetDrawLayer("ARTWORK")
 		icon:Size(E.PixelMode and 38 or 32)
 		icon:Point("TOPLEFT", E.PixelMode and 1 or 4, -(E.PixelMode and 1 or 4))
 		icon:SetParent(icon.backdrop)
@@ -164,7 +174,11 @@ local function LoadSkin()
 	S:SetUIPanelWindowInfo(TradeSkillFrame, "width")
 	S:SetBackdropHitRect(TradeSkillFrame)
 
-	DetailScrollFrame.Background:SetVertexColor(0.8, 0.8, 0.8)
+	if E.private.skins.parchmentRemoverEnable then
+		DetailScrollFrame.Background:SetAlpha(0)
+	else
+		DetailScrollFrame.Background:SetVertexColor(0.8, 0.8, 0.8)
+	end
 
 	hooksecurefunc("TradeSkillFrame_Show", UpdateProfessionArt)
 	hooksecurefunc("TradeSkillFrame_ToggleMode", function()
@@ -192,7 +206,7 @@ local function LoadSkin()
 				ResultIcon:SetBackdropBorderColor(r, g, b)
 				_G.TradeSkillSkillName:SetTextColor(r, g, b)
 			else
-				ResultIcon:SetBackdropBorderColor(unpack(E.media.bordercolor))
+				ResultIcon:SetBackdropBorderColor(GetBorderColor(quality))
 				_G.TradeSkillSkillName:SetTextColor(1, 1, 1)
 			end
 		end
@@ -217,12 +231,51 @@ local function LoadSkin()
 						reagent.Name:SetTextColor(r, g, b)
 					end
 				else
-					reagent:SetBackdropBorderColor(unpack(E.media.bordercolor))
-					reagent.Icon.backdrop:SetBackdropBorderColor(unpack(E.media.bordercolor))
+					r, g, b = GetBorderColor(quality)
+					reagent:SetBackdropBorderColor(r, g, b)
+					reagent.Icon.backdrop:SetBackdropBorderColor(r, g, b)
 				end
 			end
 		end
 	end)
 end
 
+local function SkinReagentSlots(form)
+	for _, slot in ipairs(form.reagentSlots) do
+		local button = slot.Button
+		if not button.isSkinned then
+			S:HandleItemButton(button, true)
+			S:HandleIconBorder(button.IconBorder)
+		end
+	end
+end
+
+local function LoadInspectRecipeSkin()
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.tradeskill then return end
+
+	local InspectRecipeFrame = _G.InspectRecipeFrame
+	if not (InspectRecipeFrame and InspectRecipeFrame.SchematicForm) then return end
+
+	S:HandleSirusFrame(InspectRecipeFrame)
+
+	local SchematicForm = InspectRecipeFrame.SchematicForm
+	SchematicForm.NineSlice:Hide()
+	SchematicForm:CreateBackdrop("Transparent")
+	if E.private.skins.parchmentRemoverEnable then
+		SchematicForm.Background:SetAlpha(0)
+	else
+		SchematicForm.Background:SetVertexColor(0.8, 0.8, 0.8)
+	end
+
+	S:HandleCheckBox(SchematicForm.TrackRecipeCheckbox)
+
+	local OutputIcon = SchematicForm.OutputIcon
+	if OutputIcon.CircleMask then OutputIcon.CircleMask:Hide() end
+	S:HandleIcon(OutputIcon.Icon, true)
+	S:HandleIconBorder(OutputIcon.IconBorder, OutputIcon.Icon.backdrop)
+
+	hooksecurefunc(SchematicForm, "Init", SkinReagentSlots)
+end
+
 S:AddCallbackForAddon("Blizzard_TradeSkillUI", "Skin_Tradeskill", LoadSkin)
+S:AddCallbackForAddon("Blizzard_TradeSkillUI", "Skin_InspectRecipe", LoadInspectRecipeSkin)

@@ -38,6 +38,7 @@ G.datatexts = {
 		Agility = { Label = '', NoLabel = false },
 		ArenaRating = { showSolo = false, show2v2 = true, show3v3 = false, showRBG = false },
 		Armor = { Label = '', NoLabel = false },
+		['Armor Penetration'] = { textFormat = 'CUR', disableTooltip = false },
 		Avoidance = { Label = '', NoLabel = false, decimalLength = 1 },
 		Bags = { textFormat = 'USED_TOTAL', Label = '', NoLabel = false },
 		CallToArms = { Label = '', NoLabel = false },
@@ -48,6 +49,7 @@ G.datatexts = {
 		Durability = { Label = '', NoLabel = false, percThreshold = 30, goldFormat = 'BLIZZARD', goldCoins = true },
 		ElvUI = { Label = '' },
 		Experience = { textFormat = 'CUR' },
+		Expertise = { textFormat = 'PERCENT', disableTooltip = false },
 		Friends = {
 			Label = '', NoLabel = false,
 			--status

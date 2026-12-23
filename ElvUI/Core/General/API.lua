@@ -17,6 +17,8 @@ local CopyTable = CopyTable
 local CreateFrame = CreateFrame
 local GetBattlefieldArenaFaction = GetBattlefieldArenaFaction
 local GetCVarBool = GetCVarBool
+local GetCurrencyListLink = GetCurrencyListLink
+local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
 local GetDungeonDifficultyID = GetDungeonDifficultyID
 local GetFunctionCPUUsage = GetFunctionCPUUsage
 local GetGameTime = GetGameTime
@@ -1214,4 +1216,15 @@ function E:LoadAPI()
 
 	E:RegisterEvent('UNIT_ENTERED_VEHICLE', 'EnterVehicleHideFrames')
 	E:RegisterEvent('UNIT_EXITED_VEHICLE', 'ExitVehicleShowFrames')
+end
+
+-- Reborn returns weekly-limit fields after the icon. The token ID lives in the link.
+function E:GetCurrencyListID(index)
+	local link = GetCurrencyListLink(index)
+	return link and tonumber(strmatch(link, 'currency:(%d+)'))
+end
+
+function E:GetBackpackCurrencyInfo(index)
+	local name, quantity, icon, id = GetBackpackCurrencyInfo(index)
+	return { name = name, quantity = quantity, iconFileID = icon, currencyTypesID = id, itemID = id }, name
 end

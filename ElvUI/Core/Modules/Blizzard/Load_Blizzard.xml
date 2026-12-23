@@ -6,4 +6,8 @@
 	<Script file='ColorPicker.lua'/>
 	<Script file='Vehicle.lua'/>
 	<Script file='MiscFrames.lua'/>
+	<Script file='QuestLevel.lua'/>
+	<Script file='ModelControls.lua'/>
+	<Script file='UndressButton.lua'/>
+	<Script file='MythicPlus.lua'/>
 </Ui>

@@ -253,64 +253,6 @@ for k, v in next, {
 	frame_metatable.__index[k] = v
 end
 
-local secureDropdown
-local function InitializeSecureMenu(self)
-	local unit = self.unit
-	if(not unit) then return end
-
-	local unitType = string.match(unit, '^([a-z]+)[0-9]+$') or unit
-
-	local menu
-	if(unitType == 'party') then
-		menu = 'PARTY'
-	elseif(unitType == 'boss') then
-		menu = 'BOSS'
-	elseif(unitType == 'focus') then
-		menu = 'FOCUS'
-	elseif(unitType == 'arenapet' or unitType == 'arena') then
-		menu = 'ARENAENEMY'
-	elseif(UnitIsUnit(unit, 'player')) then
-		menu = 'SELF'
-	elseif(UnitIsUnit(unit, 'vehicle')) then
-		menu = 'VEHICLE'
-	elseif(UnitIsUnit(unit, 'pet')) then
-		menu = 'PET'
-	elseif(UnitIsPlayer(unit)) then
-		if(UnitInRaid(unit)) then
-			menu = 'RAID_PLAYER'
-		elseif(UnitInParty(unit)) then
-			menu = 'PARTY'
-		else
-			menu = 'PLAYER'
-		end
-	elseif(UnitIsUnit(unit, 'target')) then
-		menu = 'TARGET'
-	end
-
-	if(menu) then
-		UnitPopup_ShowMenu(self, menu, unit)
-	end
-end
-
-local function togglemenu(self, unit)
-	if(not secureDropdown) then
-		secureDropdown = CreateFrame('Frame', 'SecureTemplatesDropdown', nil, 'UIDropDownMenuTemplate')
-		secureDropdown:SetID(1)
-
-		table.insert(UnitPopupFrames, secureDropdown:GetName())
-		UIDropDownMenu_Initialize(secureDropdown, InitializeSecureMenu, 'MENU')
-	end
-
-	if(secureDropdown.openedFor and secureDropdown.openedFor ~= self) then
-		CloseDropDownMenus()
-	end
-
-	secureDropdown.unit = string.lower(unit)
-	secureDropdown.openedFor = self
-
-	ToggleDropDownMenu(1, nil, secureDropdown, 'cursor')
-end
-
 local function onShow(self)
 	if(not updateActiveUnit(self, 'OnShow')) then
 		return self:UpdateAllElements('OnShow')
@@ -382,9 +324,9 @@ local function initObject(unit, style, styleFunc, header, ...)
 
 		if(not header) then
 			-- No header means it's a frame created through :Spawn().
-			object.menu = togglemenu
+			-- Reborn's native togglemenu resolves the unit. The menu action requires a menu-function attribute.
 			object:SetAttribute('*type1', 'target')
-			object:SetAttribute('*type2', 'menu')
+			object:SetAttribute('*type2', 'togglemenu')
 
 			-- No need to enable this for *target frames.
 			if(not (unit:match('target') or suffix == 'target')) then
@@ -398,8 +340,6 @@ local function initObject(unit, style, styleFunc, header, ...)
 				oUF:HandleUnit(object)
 			end
 		else
-			object.menu = togglemenu
-
 			-- update the frame when its prev unit is replaced with a new one
 			-- updateRaid relies on UnitGUID to detect the unit change
 			object:RegisterEvent('GROUP_ROSTER_UPDATE', updateRaid)
@@ -662,7 +602,7 @@ do
 				end
 
 				frame:SetAttribute('*type1', 'target')
-				frame:SetAttribute('*type2', 'menu')
+				frame:SetAttribute('*type2', 'togglemenu')
 				frame:SetAttribute('toggleForVehicle', true)
 				frame:SetAttribute('oUF-guessUnit', unit)
 			end

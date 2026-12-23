@@ -139,17 +139,19 @@ function S:HandleGlyphSocket(glyph, globes)
 		glyph.background:SetTexture(E.ClearTexture)
 	end
 	glyph.ring:SetTexture(E.ClearTexture)
+	if glyph.glyph then glyph.glyph:SetDrawLayer("ARTWORK") end
+	if glyph.highlight then glyph.highlight:SetDrawLayer("OVERLAY") end
 
 	glyph.Shadow = glyph:CreateTexture(nil, "BACKGROUND", nil, -2)
 	glyph.Shadow:SetTexture(GLYPH_ART.."shadow")
 	glyph.Shadow:Point("CENTER")
 
-	glyph.Globe = glyph:CreateTexture(nil, "BACKGROUND", nil, -1)
+	glyph.Globe = glyph:CreateTexture(nil, "BORDER")
 	glyph.Globe:Point("CENTER")
 	glyph.Globe:SetTexCoord(GlobeCoord(1))
 	globes[#globes + 1] = glyph.Globe
 
-	glyph.Gloss = glyph:CreateTexture(nil, "ARTWORK", nil, 3)
+	glyph.Gloss = glyph:CreateTexture(nil, "OVERLAY")
 	glyph.Gloss:SetTexture(GLYPH_ART.."orbgloss")
 	glyph.Gloss:Point("CENTER")
 
@@ -382,8 +384,7 @@ local function LoadSkin()
 		button:GetPushedTexture():SetTexCoords()
 		button:SetNormalTexture("")
 
-		button.icon:SetTexCoords()
-		button.icon:SetAllPoints()
+		S:StyleTalentIcon(button, button.icon)
 
 		button.Rank:FontTemplate()
 	end
@@ -530,8 +531,7 @@ local function LoadSkin()
 
 					button:GetNormalTexture():SetTexCoords()
 				end
-				icon:SetTexCoords()
-				icon:SetAllPoints()
+				S:StyleTalentIcon(button, icon)
 
 				if button.Rank then
 					button.Rank:FontTemplate(nil, 12, "OUTLINE")

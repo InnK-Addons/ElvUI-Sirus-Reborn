@@ -29,6 +29,8 @@ Bags.args.general.args.generalGroup.values = {
 	questIcon = L["Quest Starter Icon"],
 	junkIcon = L["Junk Icon"],
 	junkDesaturate = L["Desaturate Junk"],
+	knownRecipeDesaturate = L["Desaturate Known Recipes"],
+	knownRecipeMark = L["Mark Known Recipes"],
 	newItemGlow = L["New Item Glow"],
 	showBindType = L["Bind on Equip/Use Text"],
 	clearSearchOnClose = L["Clear Search On Close"],
@@ -42,7 +44,9 @@ local excludeUpdates = {
 Bags.args.general.args.generalGroup.set = function(_, key, value)
 	E.db.bags[key] = value
 
-	if not excludeUpdates[key] then
+	if key == 'knownRecipeMark' or key == 'knownRecipeDesaturate' then
+		B:RefreshKnownRecipes()
+	elseif not excludeUpdates[key] then
 		B:UpdateLayouts()
 		B:UpdateAllBagSlots()
 	end

@@ -15,6 +15,9 @@ local function LoadSkin()
 		local button = EncounterJournal.searchBox["sbutton"..i]
 		S:HandleButton(button)
 		button.icon:SetTexCoords()
+		button.icon:SetDrawLayer("ARTWORK")
+		local iconFrame = button:GetName() and _G[button:GetName().."IconFrame"]
+		if iconFrame then iconFrame:SetDrawLayer("OVERLAY") end
 
 		if i ~= 1 then
 			button:Point("TOPLEFT",  EncounterJournal.searchBox["sbutton"..i-1], "BOTTOMLEFT", 0, -E.Border)
@@ -41,6 +44,8 @@ local function LoadSkin()
 	local function SkinTierTab(tab)
 		tab:StripTextures(nil, true)
 		tab.grayBox:SetAlpha(0)
+		S:HandleSelectedTexture(tab.selectedGlow)
+		E:LockMethod(tab.selectedGlow, "SetVertexColor", unpack(E.media.rgbvaluecolor))
 
 		tab:SetTemplate("Default", true)
 
@@ -68,11 +73,17 @@ local function LoadSkin()
 	EncounterJournal.encounter.instance.title:SetPoint("TOP", 0, -65)
 	EncounterJournal.encounter.instance.titleBG:SetPoint("TOP", EncounterJournal.encounter.instance.loreBG)
 
-	EncounterJournal.encounter.instance.mapButton:StripTextures()
-	EncounterJournal.encounter.instance.mapButton:ClearAllPoints()
-	EncounterJournal.encounter.instance.mapButton:Point("BOTTOMLEFT", EncounterJournal.encounter.instance.loreBG.backdrop, 5, 5)
-	EncounterJournal.encounter.instance.mapButton:StripTextures()
-	S:HandleButton(EncounterJournal.encounter.instance.mapButton)
+	local mapButton = EncounterJournal.encounter.instance.mapButton
+
+	mapButton:StripTextures()
+	mapButton:ClearAllPoints()
+	mapButton:Point("BOTTOMLEFT", EncounterJournal.encounter.instance.loreBG.backdrop, 5, 5)
+	S:HandleButton(mapButton)
+
+	local mapIcon = mapButton:CreateTexture(nil, "OVERLAY")
+	mapIcon:SetTexture("Interface\\Icons\\INV_Misc_Map_01")
+	mapIcon:SetInside(mapButton)
+	mapIcon:SetTexCoords()
 
 	S:HandleSirusScrollBar(EncounterJournal.encounter.instance.loreScroll.ScrollBar)
 	EncounterJournal.encounter.instance.loreScroll.child.lore:SetTextColor(1, 1, 1)
@@ -156,10 +167,11 @@ local function LoadSkin()
 		while instanceButton do
 			if not instanceButton.isSkinned then
 				S:HandleButton(instanceButton)
+				instanceButton:StyleButton()
 
 				instanceButton.bgImage:SetInside()
 				instanceButton.bgImage:SetTexCoord(.08, .6, .08, .6)
-				instanceButton.bgImage:SetDrawLayer("BORDER")
+				instanceButton.bgImage:SetDrawLayer("ARTWORK")
 
 				instanceButton.name:SetTextColor(1, 1, 1)
 
@@ -192,6 +204,8 @@ local function LoadSkin()
 			if not bossButton.isSkinned then
 				S:HandleButton(bossButton)
 				bossButton:SetTemplate("Transparent")
+
+				S:HandleLockHighlight(bossButton)
 
 				bossButton.creature:ClearAllPoints()
 				bossButton.creature:Point("TOPLEFT", 1, -4)
@@ -227,6 +241,10 @@ local function LoadSkin()
 				E:LockMethod(header.description, "SetTextColor", 1, 1, 1)
 
 				header.isSkinned = true
+			end
+
+			if header.button.abilityIcon then
+				header.button.abilityIcon:SetTexCoords()
 			end
 
 			headerCount = headerCount + 1

@@ -151,6 +151,7 @@ S:AddCallback('Skin_Misc', function()
 						iconFrame:StyleButton()
 						iconFrame.IconBorder:Kill()
 						iconFrame.icon:SetTexCoords()
+						iconFrame.icon:SetDrawLayer('BORDER')
 						iconFrame.icon:SetInside()
 
 						slot.NameFrame.Background:Kill()
@@ -392,6 +393,15 @@ S:AddCallback('Skin_TimerTracker', function()
 			ready:HookScript('OnShow', SkinReadyButton)
 		end
 	end)
+end)
+
+S:AddCallback('Skin_LossOfControl', function()
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.losscontrol then return end
+
+	local LossOfControlFrame = _G.LossOfControlFrame
+	if not LossOfControlFrame then return end
+
+	S:HandleIcon(LossOfControlFrame.Icon, true)
 end)
 
 S:AddCallback("Skin_ChooseItem", function()

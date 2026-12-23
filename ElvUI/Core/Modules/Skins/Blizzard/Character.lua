@@ -7,7 +7,7 @@ local select, next, ipairs = select, next, ipairs
 local format = string.format
 local CreateFrame = CreateFrame
 
-local GetInventorySlotInfo = GetInventorySlotInfo
+local GetInventorySlotInfo = C_Item.GetInventorySlotInfo
 local GetItemInfo = GetItemInfo
 local GetNumFactions = GetNumFactions
 local hooksecurefunc = hooksecurefunc
@@ -34,13 +34,13 @@ end
 
 local Slots = {"HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot",
 		"HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot",
-		"MainHandSlot", "SecondaryHandSlot"
+		"MainHandSlot", "SecondaryHandSlot", "RangedSlot"
 	}
 
-function S:ColorItemCharacterBorder()
+function S:ColorItemCharacterBorder(selection)
 	local enabled = E.db.general.characterInfo.highlightBlackDiamonds
-	for _, slotName in ipairs(Slots) do
-		local link = enabled and GetInventoryItemLink("player", GetInventorySlotInfo(slotName))
+	for _, slotName in ipairs(selection or Slots) do
+		local link = enabled and GetInventoryItemLink("player", (GetInventorySlotInfo(slotName)))
 		self:UpdateBlackDiamondHighlight(_G["Character"..slotName], link)
 	end
 end
@@ -49,12 +49,12 @@ function S:ColorItemInspectBorder()
 	local unit = InspectFrame and InspectFrame:IsShown() and InspectFrame.unit
 	local enabled = E.db.general.characterInfo.highlightBlackDiamonds
 	for _, slotName in ipairs(Slots) do
-		local link = enabled and unit and GetInventoryItemLink(unit, GetInventorySlotInfo(slotName))
+		local link = enabled and unit and GetInventoryItemLink(unit, (GetInventorySlotInfo(slotName)))
 		self:UpdateBlackDiamondHighlight(_G["Inspect"..slotName], link)
 	end
 end
 
-local function ColorizeStatPane(frame)
+function S:ColorizeStatPane(frame)
 	if frame.leftGrad then return end
 
 	local r, g, b = 0.8, 0.8, 0.8
@@ -105,11 +105,11 @@ local function LoadSkin()
 		CharacterStatsPaneCategory2,
 		strengthenPane.Header,
 	} do
-		ColorizeStatPane(frame)
+		S:ColorizeStatPane(frame)
 		frame.Background:SetAlpha(0)
 	end
 
-	ColorizeStatPane(CharacterStatsPane.ItemLevelFrame)
+	S:ColorizeStatPane(CharacterStatsPane.ItemLevelFrame)
 	CharacterStatsPane.ItemLevelFrame.Background:SetAlpha(0)
 
 	for _, category in next, { CharacterStatsPaneAlt.StatsPane.Category1, CharacterStatsPaneAlt.StatsPane.Category2 } do
@@ -136,13 +136,18 @@ local function LoadSkin()
 
 	PaperDollSidebarTabs:StripTextures()
 
-	C_Timer.After(0,function()
-		if PaperDollFrameItemSetSwapButton then
-			PaperDollFrameItemSetSwapButton:StripTextures()
-			S:HandleButton(PaperDollFrameItemSetSwapButton)
-			PaperDollFrameItemSetSwapButton.Icon:SetTexCoords()
+	C_Timer.After(0, function()
+		local swap = PaperDollFrame.ItemSetSwapButton
+		if not swap then return end
+		swap:StripTextures()
+		S:HandleButton(swap)
+		swap:Size(32)
+		if swap.Icon then
+			swap.Icon:SetTexCoords()
+			swap.Icon:SetInside()
 		end
 	end)
+
 	CharacterModelFrame:CreateBackdrop()
 	CharacterModelFrame.backdrop:SetOutside(CharacterModelFrameBackgroundOverlay)
 	CharacterModelFrame:DisableDrawLayer("OVERLAY")
@@ -221,7 +226,7 @@ local function LoadSkin()
 		[1] = "HeadSlot", [2] = "NeckSlot", [3] = "ShoulderSlot", [4] = "ShirtSlot", [5] = "ChestSlot",
 		[6] = "WaistSlot", [7] = "LegsSlot", [8] = "FeetSlot", [9] = "WristSlot", [10] = "HandsSlot",
 		[11] = "Finger0Slot", [12] = "Finger1Slot", [13] = "Trinket0Slot", [14] = "Trinket1Slot",
-		[15] = "BackSlot", [16] = "MainHandSlot", [17] = "SecondaryHandSlot", [18] = "TabardSlot"
+		[15] = "BackSlot", [16] = "MainHandSlot", [17] = "SecondaryHandSlot", [18] = "RangedSlot", [19] = "TabardSlot"
 	}
 
 	for _, slotName in ipairs(slots) do
@@ -230,7 +235,7 @@ local function LoadSkin()
 
 	local durabilitySlots = {
 		HeadSlot = true, ShoulderSlot = true, ChestSlot = true, WristSlot = true, HandsSlot = true,
-		WaistSlot = true, LegsSlot = true, FeetSlot = true, MainHandSlot = true, SecondaryHandSlot = true
+		WaistSlot = true, LegsSlot = true, FeetSlot = true, MainHandSlot = true, SecondaryHandSlot = true, RangedSlot = true
 	}
 
 	local itemLevelExcluded = { ShirtSlot = true, TabardSlot = true }
@@ -254,6 +259,7 @@ local function LoadSkin()
 			slotFrame.DurabilityInfo = slotFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		end
 
+		slotFrame.equipmentIcon = icon
 		icon:SetTexCoords()
 		icon:SetInside()
 
@@ -281,29 +287,34 @@ local function LoadSkin()
 		end
 	end
 
-	local function ColorItemBorder()
-		for _, slotName in ipairs(slots) do
+	hooksecurefunc("PaperDollItemSlotButton_Update", function(button)
+		if button.equipmentIcon then
+			S:UpdateEquipmentIcon(button, GetInventoryItemID("player", button:GetID()))
+		end
+	end)
+
+	local function ColorItemBorder(selection)
+		for _, slotName in ipairs(selection) do
 			local target = _G["Character"..slotName]
 			local slotId = slots[slotName]
 			local itemId = GetInventoryItemID("player", slotId)
+			local rarity = itemId and GetInventoryItemQuality("player", slotId)
+			S:UpdateEquipmentIcon(target, itemId)
 
-			if itemId then
-				local rarity = GetInventoryItemQuality("player", slotId)
-				if rarity then
-					target:SetBackdropBorderColor(E:GetItemQualityColor(rarity))
-				else
-					target:SetBackdropBorderColor(unpack(E.media.bordercolor))
-				end
+			if rarity then
+				target:SetBackdropBorderColor(E:GetItemQualityColor(rarity))
 			else
 				target:SetBackdropBorderColor(unpack(E.media.bordercolor))
 			end
+
+			S:UpdateEquipmentGradient(target, slotName, rarity)
 		end
 
-		S:ColorItemCharacterBorder()
+		S:ColorItemCharacterBorder(selection)
 	end
 
 	local equipmentInfoStyle = {}
-	local function UpdateEquipmentInfo()
+	local function UpdateEquipmentInfo(selection)
 		local db = E.db.general.characterInfo
 		local font = LSM:Fetch("font", db.font)
 		local updateStyle = equipmentInfoStyle.font ~= font or
@@ -327,7 +338,7 @@ local function LoadSkin()
 			equipmentInfoStyle.durabilityYOffset = db.durabilityYOffset
 		end
 
-		for _, slotName in ipairs(slots) do
+		for _, slotName in ipairs(updateStyle and slots or selection or slots) do
 			local slotFrame = _G["Character"..slotName]
 			local slotId = slots[slotName]
 
@@ -339,12 +350,12 @@ local function LoadSkin()
 						local itemId = GetInventoryItemID("player", slotId)
 
 						if itemId then
-							local _, _, rarity, itemLevel = GetItemInfo(itemId)
+							local _, _, rarity, itemLevel = GetItemInfo(GetInventoryItemLink("player", slotId) or itemId)
 
 							if itemLevel then
 								text = tostring(itemLevel)
 
-								if db.itemLevelQualityColor then
+								if db.itemLevelQualityColor and rarity then
 									r, g, b = E:GetItemQualityColor(rarity)
 								end
 							end
@@ -389,7 +400,8 @@ local function LoadSkin()
 	end
 
 	local socketDataRetry, socketUpdateTimer
-	local function UpdateCharacterEquipmentSockets()
+	local pendingSlots, pendingIDs = {}, {}
+	local function UpdateCharacterEquipmentSockets(retry)
 		if socketUpdateTimer then
 			E:CancelTimer(socketUpdateTimer)
 			socketUpdateTimer = nil
@@ -399,19 +411,37 @@ local function LoadSkin()
 			return
 		end
 
-		ColorItemBorder()
-		UpdateEquipmentInfo()
+		local selection = retry == true and pendingSlots or slots
+		if selection == slots then
+			socketDataRetry = nil
+			S:UpdateModelBackground(CharacterModelFrame, "player")
+		end
+		ColorItemBorder(selection)
+		UpdateEquipmentInfo(selection)
 
-		local dataPending
-		for _, slotName in ipairs(slots) do
-			if S:HandleSirusEquipmentSocketInfo(_G["Character"..slotName], slots[slotName], S.EquipmentSlotAnchors[slotName], slotName) then
-				dataPending = true
+		pendingSlots = {}
+		wipe(pendingIDs)
+		for _, slotName in ipairs(selection) do
+			local frame, slotID = _G["Character"..slotName], slots[slotName]
+			local pending, link = S:HandleSirusEquipmentSocketInfo(frame, slotID, S.EquipmentSlotAnchors[slotName], slotName)
+			local id = (pending or not link) and GetInventoryItemID("player", slotID)
+			if pending or (id and id > 0 and (not GetInventoryItemLink("player", slotID) or not GetItemInfo(id))) then
+				pendingSlots[#pendingSlots + 1] = slotName
+				if id then pendingIDs[id] = true end
+				local info = frame and frame.sirusSocketInfo
+				if info then
+					for index = 1, info.numSockets or 0 do
+						local gem = info.slots[index].gemLink
+						local gemID = gem and GetItemInfoInstant(gem)
+						if gemID then pendingIDs[gemID] = true end
+					end
+				end
 			end
 		end
 
 		socketDataRetry = (socketDataRetry or 0) + 1
-		if dataPending and socketDataRetry < 10 then
-			socketUpdateTimer = E:ScheduleTimer(UpdateCharacterEquipmentSockets, 0.2)
+		if #pendingSlots > 0 and socketDataRetry < 10 then
+			socketUpdateTimer = E:ScheduleTimer(UpdateCharacterEquipmentSockets, 0.2, true)
 		else
 			socketDataRetry = nil
 		end
@@ -425,17 +455,31 @@ local function LoadSkin()
 	equipmentWatcher:RegisterEvent("SOCKET_INFO_CLOSE")
 	equipmentWatcher:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 	equipmentWatcher:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
-	equipmentWatcher:SetScript("OnEvent", function(_, event, unit)
+	equipmentWatcher:SetScript("OnEvent", function(_, event, unit, success)
 		if (event == "UNIT_INVENTORY_CHANGED" and unit ~= "player") or not CharacterFrame:IsShown() then return end
-		if event == "UPDATE_INVENTORY_DURABILITY" then
-			if not socketUpdateTimer then UpdateEquipmentInfo() end
+		if event == "GET_ITEM_INFO_RECEIVED" then
+			if success ~= false and pendingIDs[unit] and not socketUpdateTimer then
+				socketUpdateTimer = E:ScheduleTimer(UpdateCharacterEquipmentSockets, 0.1, true)
+			end
 			return
 		end
-		if socketUpdateTimer then return end
+		if event == "UPDATE_INVENTORY_DURABILITY" then
+			UpdateEquipmentInfo()
+			return
+		end
+		if socketUpdateTimer then
+			if not socketDataRetry and #pendingSlots == 0 then return end
+			E:CancelTimer(socketUpdateTimer)
+		end
+		wipe(pendingSlots)
+		wipe(pendingIDs)
 		socketDataRetry = nil
 		socketUpdateTimer = E:ScheduleTimer(UpdateCharacterEquipmentSockets, 0.1)
 	end)
 
+	hooksecurefunc("SetPaperDollBackground", function(model, unit)
+		if model == CharacterModelFrame then S:UpdateModelBackground(model, unit) end
+	end)
 	CharacterFrame:HookScript("OnShow", UpdateCharacterEquipmentSockets)
 	CharacterFrame:HookScript("OnHide", function()
 		if socketUpdateTimer then
@@ -443,6 +487,8 @@ local function LoadSkin()
 			socketUpdateTimer = nil
 		end
 		socketDataRetry = nil
+		wipe(pendingSlots)
+		wipe(pendingIDs)
 	end)
 
 	local function HandleResistanceFrame(frameName)
@@ -496,6 +542,13 @@ local function LoadSkin()
 	PetPaperDollPetInfo:Size(24, 24)
 
 	ReputationFrame:StripTextures(true)
+	if ReputationFrame.TutorialButton then
+		local tutorial = ReputationFrame.TutorialButton
+		tutorial:ClearAllPoints()
+		tutorial:SetPoint("TOPLEFT", 6, -2)
+		tutorial:SetSize(28, 28)
+		S:HandleSirusTutorialButton(tutorial)
+	end
 
 	for i = 1, NUM_FACTIONS_DISPLAYED do
 		local factionRow = _G["ReputationBar"..i]
@@ -563,6 +616,11 @@ local function LoadSkin()
 
 	ReputationDetailFrame:StripTextures()
 	ReputationDetailFrame:SetTemplate("Transparent")
+	local container = ReputationDetailFrame.TextContainer
+	if container then
+		container:StripTextures()
+		if container.ShadowOverlay then container.ShadowOverlay:StripTextures() end
+	end
 
 	S:HandleCloseButton(ReputationDetailCloseButton)
 	ReputationDetailCloseButton:Point("TOPRIGHT", 3, 4)
@@ -583,26 +641,22 @@ local function LoadSkin()
 			if not source then return end
 
 			local level = source:GetFrameLevel() + 10
-			flyoutFrame:SetFrameStrata("HIGH")
+			flyoutFrame:SetFrameStrata("DIALOG")
 			flyoutFrame:SetFrameLevel(level)
 			local buttons = flyoutFrame.buttonFrame
 			if buttons then
-				buttons:SetFrameStrata("HIGH")
 				buttons:SetFrameLevel(level + 1)
 				buttons:EnableMouse(true)
 			end
 			local nav = flyoutFrame.NavigationFrame
 			if nav then
-				nav:SetFrameStrata("HIGH")
 				nav:SetFrameLevel(level + 1)
 				nav:EnableMouse(true)
 				for _, button in next, { nav.PrevButton, nav.NextButton } do
-					button:SetFrameStrata("HIGH")
 					button:SetFrameLevel(level + 2)
 				end
 			end
 			for _, button in next, flyoutFrame.buttons or {} do
-				button:SetFrameStrata("HIGH")
 				button:SetFrameLevel(level + 2)
 				if button.cooldown then button.cooldown:SetFrameLevel(level + 3) end
 			end
@@ -665,6 +719,13 @@ S:AddCallbackForAddon("Blizzard_TokenUI", "Skin_Blizzard_TokenUI", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.character then return end
 
 	TokenFrame:StripTextures(true)
+	if TokenFrame.TutorialButton then
+		local tutorial = TokenFrame.TutorialButton
+		tutorial:ClearAllPoints()
+		tutorial:SetPoint("TOPLEFT", 6, -2)
+		tutorial:SetSize(28, 28)
+		S:HandleSirusTutorialButton(tutorial)
+	end
 
 	local function SkinTokenButtons()
 		local scrollFrame = TokenFrameContainer
@@ -684,6 +745,9 @@ S:AddCallbackForAddon("Blizzard_TokenUI", "Skin_Blizzard_TokenUI", function()
 				if button.HighlightRight then button.HighlightRight:Kill() end
 				if button.HighlightMiddle then button.HighlightMiddle:Kill() end
 
+				button.SelectedTexture = button:CreateTexture()
+				S:HandleSelectedTexture(button.SelectedTexture)
+
 				if button.HeaderButton then
 					if button.HeaderButton.HighlightLeft then button.HeaderButton.HighlightLeft:Kill() end
 					if button.HeaderButton.HighlightRight then button.HeaderButton.HighlightRight:Kill() end
@@ -702,6 +766,7 @@ S:AddCallbackForAddon("Blizzard_TokenUI", "Skin_Blizzard_TokenUI", function()
 				button.isSkinned = true
 			end
 
+			button.SelectedTexture:SetShown(name and not isHeader and name == TokenFrame.selectedToken)
 			if isHeader and button.HeaderButton then
 				if button.HeaderButton.Left then button.HeaderButton.Left:SetTexture() end
 				if button.HeaderButton.Right then button.HeaderButton.Right:SetTexture() end

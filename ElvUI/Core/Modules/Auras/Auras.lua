@@ -317,7 +317,7 @@ function A:UpdateAura(button, index)
 	button:Show()
 	button.text:SetShown(db.showDuration)
 	button.statusBar:SetShown((db.barShow and duration > 0) or (db.barShow and db.barNoDuration and duration == 0))
-	button.count:SetText(not count or count <= 1 and '' or count)
+	button.count:SetText(count and count > 1 and count or '')
 	button.texture:SetTexture(icon)
 	button.auraIndex = index
 
@@ -437,7 +437,7 @@ function A:Header_Tick(header)
 	local buttons = header.buttons
 	if not buttons then return end
 
-	for i = 1, #buttons do
+	for i = 1, header.lastVisibleButton or 0 do
 		local button = buttons[i]
 		if button:IsShown() then
 			A:Button_Tick(button)
@@ -445,7 +445,7 @@ function A:Header_Tick(header)
 	end
 
 	if header.consolidatedHolder and header.consolidatedHolder:IsShown() then
-		for i = 1, #header.consolidated do
+		for i = 1, header.consolidatedCount or 0 do
 			local button = header.consolidated[i]
 			if button:IsShown() then
 				A:Button_Tick(button)
@@ -466,7 +466,7 @@ function A:Header_StopTicker(header)
 end
 
 function A:Header_StartTicker(header)
-	if header.ticker then return end
+	if header.ticker or not header:IsVisible() or not (header.lastVisibleButton or header.consolidateExit) then return end
 
 	header.ticker = C_Timer.NewTicker(TICK_INTERVAL, function()
 		A:Header_Tick(header)
@@ -659,6 +659,7 @@ function A:UpdateConsolidate(header, numConsolidated)
 	local button = header.consolidateButton
 
 	if numConsolidated == 0 then
+		header.consolidatedCount = nil
 		if button then
 			button.consolidated = nil
 
@@ -739,6 +740,7 @@ function A:UpdateConsolidate(header, numConsolidated)
 		popupButton.statusBar:Hide()
 	end
 
+	header.consolidatedCount = shown
 	for i = shown + 1, #header.consolidated do
 		header.consolidated[i]:Hide()
 	end
@@ -813,6 +815,7 @@ function A:PositionButtons(header)
 	local vMult = DIRECTION_TO_VERTICAL_SPACING_MULTIPLIER[db.growthDirection]
 
 	local visibleIndex = 0
+	local lastVisible
 	for i = 1, #header.buttons do
 		local button = header.buttons[i]
 		if button:IsShown() then
@@ -834,8 +837,17 @@ function A:PositionButtons(header)
 
 				button:Point(point, header, point, xOffset, yOffset)
 				visibleIndex = visibleIndex + 1
+				lastVisible = i
 			end
 		end
+	end
+
+	-- The allocated pool can be much larger than the current set of auras.
+	header.lastVisibleButton = lastVisible
+	if lastVisible or header.consolidateExit then
+		A:Header_StartTicker(header)
+	else
+		A:Header_StopTicker(header)
 	end
 end
 
@@ -980,8 +992,6 @@ function A:CreateAuraHeader(filter)
 	end
 
 	header:Show()
-
-	A:Header_StartTicker(header)
 
 	return header
 end

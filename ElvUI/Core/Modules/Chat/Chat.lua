@@ -41,6 +41,7 @@ local hooksecurefunc = hooksecurefunc
 local IsInGroup = IsInGroup
 local IsInRaid = IsInRaid
 
+local LANGUAGE_RENEGADE = LANGUAGE_RENEGADE
 local UNKNOWN = UNKNOWN
 
 -- GLOBALS: ElvCharacterDB
@@ -64,8 +65,8 @@ local PLAYER_REALM = E:ShortenRealm(E.myrealm)
 local PLAYER_NAME = format('%s-%s', E.myname, PLAYER_REALM)
 
 local DEFAULT_STRINGS = {
-	BATTLEGROUND = L["BG"],
-	BATTLEGROUND_LEADER = L["BGL"],
+	INSTANCE_CHAT = L["I"],
+	INSTANCE_CHAT_LEADER = L["IL"],
 	GUILD = L["G"],
 	OFFICER = L["O"],
 	PARTY = L["P"],
@@ -103,8 +104,8 @@ local historyTypes = { -- most of these events are set in FindURL_Events, this i
 	CHAT_MSG_RAID 			= 'RAID',
 	CHAT_MSG_RAID_LEADER 	= 'RAID',
 	CHAT_MSG_RAID_WARNING 	= 'RAID',
-	CHAT_MSG_BATTLEGROUND 			= 'BATTLEGROUND',
-	CHAT_MSG_BATTLEGROUND_LEADER 	= 'BATTLEGROUND',
+	CHAT_MSG_INSTANCE_CHAT 			= 'INSTANCE',
+	CHAT_MSG_INSTANCE_CHAT_LEADER 	= 'INSTANCE',
 	CHAT_MSG_CHANNEL 		= 'CHANNEL',
 	CHAT_MSG_SAY 			= 'SAY',
 	CHAT_MSG_YELL 			= 'YELL',
@@ -240,10 +241,13 @@ function CH:CopyButtonOnEnter()
 	self:SetAlpha(1)
 end
 
+local function GetTabText(tab)
+	return tab.Text or tab:GetFontString()
+end
+
 function CH:CopyButtonOnLeave()
-	local chatName = self:GetParent():GetName()
-	local tabText = _G[chatName..'TabText'] or _G[chatName..'Tab'].Text
-	self:SetAlpha(tabText:IsShown() and 0.35 or 0)
+	local text = GetTabText(CH:GetTab(self:GetParent()))
+	self:SetAlpha(text and text:IsShown() and 0.35 or 0)
 end
 
 function CH:ChatFrameTab_SetAlpha(_, skip)
@@ -346,9 +350,9 @@ function CH:EditBoxOnKeyDown(key)
 end
 
 function CH:EditBoxFocusGained()
-	if not _G.LeftChatPanel:IsShown() then
+	if E.db.LeftChatPanelFaded then
 		_G.LeftChatPanel.editboxforced = true
-		_G.LeftChatToggleButton:OnEnter()
+		LO:FadeChatForInput(true)
 		self:Show()
 	end
 end
@@ -358,7 +362,7 @@ function CH:EditBoxFocusLost()
 		_G.LeftChatPanel.editboxforced = nil
 
 		if _G.LeftChatPanel:IsShown() then
-			_G.LeftChatToggleButton:OnLeave()
+			LO:FadeChatForInput(false)
 			self:Hide()
 		end
 	end
@@ -407,7 +411,7 @@ end
 function CH:StyleChat(frame)
 	local name = frame:GetName()
 	local tab = CH:GetTab(frame)
-	tab.Text = _G[name..'TabText']
+	tab.Text = _G[name..'TabText'] or GetTabText(tab)
 
 	local id = frame:GetID()
 	local _, fontSize = _G.FCF_GetChatWindowInfo(id)
@@ -415,12 +419,18 @@ function CH:StyleChat(frame)
 	frame:FontTemplate(font, size, outline)
 
 	frame:SetTimeVisible(CH.db.inactivityTimer)
-	frame:SetMaxLines(CH.db.maxLines)
+	local maxLines = frame.GetMaxLines and frame:GetMaxLines() or frame.elvMaxLines
+	if maxLines ~= CH.db.maxLines then
+		frame:SetMaxLines(CH.db.maxLines)
+		frame.elvMaxLines = CH.db.maxLines
+	end
 	frame:SetFading(CH.db.fade)
 
 	tab:RegisterForClicks('AnyUp')
 	tab:SetScript('OnClick', CH.Tab_OnClick)
-	tab.Text:FontTemplate(LSM:Fetch('font', CH.db.tabFont), CH.db.tabFontSize, CH.db.tabFontOutline)
+	if tab.Text then
+		tab.Text:FontTemplate(LSM:Fetch('font', CH.db.tabFont), CH.db.tabFontSize, CH.db.tabFontOutline)
+	end
 
 	if not frame.isDocked then
 		PanelTemplates_TabResize(tab, tab.sizePadding or 0)
@@ -456,14 +466,16 @@ function CH:StyleChat(frame)
 		if right then right:SetTexture() end
 	end
 
-	tab.Text:ClearAllPoints()
-	tab.Text:Point('CENTER', tab, 0, -1)
+	if tab.Text then
+		tab.Text:ClearAllPoints()
+		tab.Text:Point('CENTER', tab, 0, -1)
+	end
 
 	hooksecurefunc(tab, 'SetAlpha', CH.ChatFrameTab_SetAlpha)
 
 	tab:Height(22)
 
-	if tab.conversationIcon then
+	if tab.conversationIcon and tab.Text then
 		tab.conversationIcon:ClearAllPoints()
 		tab.conversationIcon:Point('RIGHT', tab.Text, 'LEFT', -1, 0)
 	end
@@ -625,7 +637,7 @@ end
 
 local function colorizeLine(text, r, g, b)
 	local hexCode = E:RGBToHex(r, g, b)
-	return format('%s%s|r', hexCode, text)
+	return format('%s%s|r', hexCode, (gsub(text, '|r', '|r'..hexCode)))
 end
 
 
@@ -701,7 +713,8 @@ function CH:GetTab(chat)
 end
 
 local function TabHover(tab, shown, copyAlpha)
-	tab.Text:SetShown(shown)
+	local text = GetTabText(tab)
+	if text then text:SetShown(shown) end
 
 	if tab.conversationIcon then
 		tab.conversationIcon:SetShown(shown)
@@ -807,6 +820,9 @@ function CH:UpdateEditboxAnchors(cvar, value)
 	local classic = value == 'classic'
 	local leftChat = classic and _G.LeftChatPanel
 	local panel = 22
+	local showLeftPanel = E.db.datatexts.panels.LeftChatDataPanel.enable
+	local below = CH.db.editBoxPosition == 'BELOW_CHAT' and (not classic or showLeftPanel)
+	local belowInside = CH.db.editBoxPosition == 'BELOW_CHAT_INSIDE'
 
 	CH:ForEachChat(function(frame)
 		local editbox = frame.editBox
@@ -816,9 +832,7 @@ function CH:UpdateEditboxAnchors(cvar, value)
 		editbox:ClearAllPoints()
 
 		local anchorTo = leftChat or frame
-		local below, belowInside = CH.db.editBoxPosition == 'BELOW_CHAT', CH.db.editBoxPosition == 'BELOW_CHAT_INSIDE'
 		if below or belowInside then
-			local showLeftPanel = E.db.datatexts.panels.LeftChatDataPanel.enable
 			editbox:Point('TOPLEFT', anchorTo, 'BOTTOMLEFT', classic and (showLeftPanel and 1 or 0) or -2, (classic and (belowInside and 1 or 0) or -5) + (belowInside and panel or 0))
 			editbox:Point('BOTTOMRIGHT', anchorTo, 'BOTTOMRIGHT', classic and (showLeftPanel and -1 or 0) or -2, (classic and (belowInside and 1 or 0) or -5) + (belowInside and 0 or -panel))
 		else
@@ -833,6 +847,8 @@ function CH:FindChatWindows()
 	if not CH.db.panelSnapping then return end
 
 	local left, right = CH.LeftChatWindow, CH.RightChatWindow
+	if left and _G.CHAT_FRAMES[CH.db.panelSnapLeftID] ~= left:GetName() then left = nil end
+	if right and _G.CHAT_FRAMES[CH.db.panelSnapRightID] ~= right:GetName() then right = nil end
 
 	-- they already exist just return them :)
 	if left and right then
@@ -976,6 +992,22 @@ function CH:ClearSnapping()
 	CH.db.panelSnapRightID = nil
 end
 
+local function RestoreChatPosition(chat)
+	if chat.isTemporary then return end
+	if chat == _G.DEFAULT_CHAT_FRAME then
+		if CH.db.panelSnapping then return end
+	elseif chat.isDocked or not chat:IsShown() then
+		return
+	end
+
+	local id = chat:GetID()
+	if CH.db.panelSnapping and (id == CH.db.panelSnapLeftID or id == CH.db.panelSnapRightID) then return end
+
+	if _G.GetChatWindowSavedPosition(id) then
+		_G.FCF_RestorePositionAndDimensions(chat)
+	end
+end
+
 function CH:SnappingChanged(chat)
 	CH:Unsnapped(chat)
 
@@ -1048,6 +1080,12 @@ local function PositionChatFrame(chat)
 end
 
 function CH:PositionChats()
+	if InCombatLockdown() then
+		CH:RegisterEvent('PLAYER_REGEN_ENABLED', 'PositionChats')
+		return
+	end
+	CH:UnregisterEvent('PLAYER_REGEN_ENABLED')
+
 	_G.LeftChatPanel:Size(CH.db.panelWidth, CH.db.panelHeight)
 	if CH.db.separateSizes then
 		_G.RightChatPanel:Size(CH.db.panelWidthRight, CH.db.panelHeightRight)
@@ -1061,6 +1099,11 @@ function CH:PositionChats()
 	if not E.private.chat.enable then return end
 
 	CH:ForEachChat(PositionChatFrame)
+
+	local dock = _G.GeneralDockManager
+	if dock and dock.primary and CH:IsHooked('FCFTab_UpdateColors') then
+		_G.FCFDock_UpdateTabs(dock, true)
+	end
 end
 
 function CH:Panel_ColorUpdate()
@@ -1208,9 +1251,115 @@ hooksecurefunc('SetItemRef', function(link)
 end)
 
 do
+	local events = {
+		'CHAT_MSG_CHANNEL', 'CHAT_MSG_GUILD', 'CHAT_MSG_OFFICER',
+		'CHAT_MSG_PARTY', 'CHAT_MSG_PARTY_LEADER', 'CHAT_MSG_RAID', 'CHAT_MSG_RAID_LEADER',
+		'CHAT_MSG_INSTANCE_CHAT', 'CHAT_MSG_INSTANCE_CHAT_LEADER',
+		'CHAT_MSG_SAY', 'CHAT_MSG_YELL', 'CHAT_MSG_WHISPER', 'CHAT_MSG_WHISPER_INFORM',
+		'CHAT_MSG_BN_WHISPER', 'CHAT_MSG_BN_WHISPER_INFORM',
+	}
+	local headers = {
+		'^Recount %- .+', '^Details!:%s*.+', '^.+ Done for .+',
+		'^Skada: .+ for .+:$', '^Skada: .+ por .+:$', '^Skada: .+ für .+:$',
+		'^Skada: .+ pour .+:$', '^Skada: .+ для .+:$', '^Отчёт Skada: .+, с .+:$',
+		'^.+ 의 Skada 보고 .+:$', '^Skada报告.+的.+:$', '^Skada:.+來自.+:$',
+	}
+
+	local reports, lastID, activeFrom, enabled = {}, 0, 1, false
+	local MAX_REPORTS, MAX_ROWS = 100, 100
+
+	local function IsReportHeader(text)
+		for _, pattern in ipairs(headers) do
+			if strfind(text, pattern) then return true end
+		end
+	end
+
+	local function IsReportRow(text)
+		-- A numbered instruction alone is not a meter row.
+		local row = strmatch(text, '^%s*%d+%.%s+(.+)$')
+		if row and (strfind(row, '^.-:%s*%d[%d.,]*[kKmMbB]?%s*$') or
+			strfind(row, '^.-%s+%d[%d.,]*[kKmMbB]?%s+%(%d[%d.,]*[kKmMbB]?%)%s*$') or
+			strfind(row, '^.-:%s*%d[%d.,]*.-%%%s*%(%d[%d.,]*%)%s*$')) then return true end
+		return strfind(text, '%d[%d.,]*[kKmMbB]?%s*%(%d[%d.,kKmMbB%s/]*%%%)%s*$')
+	end
+
+	local function ReportFilter(_, event, message, sender, ...)
+		if type(message) ~= 'string' or not sender or sender == '' then return end
+
+		local channel, lineID = select(2, ...), select(9, ...)
+		local text = gsub(gsub(message, '|c%x%x%x%x%x%x%x%x', ''), '|r', '')
+		local header = IsReportHeader(text)
+		local now, report = GetTime()
+		for id = lastID, activeFrom, -1 do
+			local item = reports[id]
+			if not item or now - item.time >= 6 then break end
+			if item.sender == sender and item.event == event and item.channel == channel then
+				if not item.closed then report = item end
+				break
+			end
+		end
+
+		if header and not strfind(text, '|', 1, true) then
+			if not report or report.title ~= text or report.lineID ~= lineID or now - report.time >= 1 then
+				lastID = lastID + 1
+				report = { id = lastID, sender = sender, event = event, channel = channel, lineID = lineID, title = text, time = now, rows = {} }
+				reports[lastID] = report
+				reports[lastID - MAX_REPORTS] = nil
+			end
+
+			local link = format('|Hedl:%d|h|cFFFFFF00[%s]|r|h', report.id, text)
+			return false, link, sender, ...
+		elseif report then
+			if not IsReportRow(text) then
+				report.closed = true
+				return
+			end
+			for _, row in ipairs(report.rows) do
+				if row == message then return true end
+			end
+			if #report.rows >= MAX_ROWS then return end
+			tinsert(report.rows, message)
+			return true
+		end
+	end
+
+	CH.DPSReportFilter = ReportFilter
+
+	function CH:ShowDPSLink(data)
+		local report = reports[tonumber(strmatch(data, '^edl:(%d+)$'))]
+		if not report then return end
+
+		local tooltip = _G.ItemRefTooltip
+		if not tooltip:IsShown() then
+			tooltip:SetOwner(_G.UIParent, 'ANCHOR_PRESERVE')
+		end
+		tooltip:ClearLines()
+		tooltip:AddLine(report.title)
+		tooltip:AddLine(format(L["Reported by %s"], report.sender))
+		for _, row in ipairs(report.rows) do
+			tooltip:AddLine(row, 1, 1, 1)
+		end
+		tooltip:Show()
+	end
+
+	function CH:UpdateDPSLinks()
+		local active = CH.Initialized and E.db.chat.dpsLinks or false
+		if enabled == active then return end
+		enabled = active
+
+		local update = enabled and _G.ChatFrame_AddMessageEventFilter or _G.ChatFrame_RemoveMessageEventFilter
+		for _, event in ipairs(events) do
+			update(event, ReportFilter)
+		end
+		if not enabled then activeFrom = lastID + 1 end
+	end
+end
+
+do
 	local funcs = {
 		cpl = HyperLinkedCPL,
-		url = HyperLinkedURL
+		url = HyperLinkedURL,
+		edl = function(data) CH:ShowDPSLink(data) end
 	}
 
 	local SetHyperlink = _G.ItemRefTooltip.SetHyperlink
@@ -1458,7 +1607,7 @@ function CH:MessageFormatter(frame, info, chatType, chatGroup, chatTarget, chann
 	end
 
 	local usingEmote = (chatType == 'EMOTE') or (chatType == 'TEXT_EMOTE')
-	local usingDifferentLanguage = (arg3 ~= '') and (arg3 ~= relevantDefaultLanguage)
+	local usingDifferentLanguage = arg3 and arg3 ~= '' and ((arg3 ~= 'Universal' and arg3 ~= relevantDefaultLanguage) or arg3 == LANGUAGE_RENEGADE)
 	if usingDifferentLanguage or not usingEmote then
 		playerLinkDisplayText = format('[%s]', coloredName)
 	end
@@ -1474,7 +1623,7 @@ function CH:MessageFormatter(frame, info, chatType, chatGroup, chatTarget, chann
 		local pluginChatIcon = CH:GetPluginIcon(arg12, playerName)
 
 		-- LFG Role Flags
-		local lfgRole = (chatType == 'PARTY_LEADER' or chatType == 'PARTY' or chatType == 'RAID' or chatType == 'RAID_LEADER') and lfgRoles[playerName]
+		local lfgRole = (chatType == 'PARTY_LEADER' or chatType == 'PARTY' or chatType == 'RAID' or chatType == 'RAID_LEADER' or chatType == 'INSTANCE_CHAT' or chatType == 'INSTANCE_CHAT_LEADER') and lfgRoles[playerName]
 		if lfgRole then
 			pflag = pflag..lfgRole
 		end
@@ -1635,11 +1784,13 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 		local chatFilters = _G.ChatFrame_GetMessageEventFilters(event)
 		if chatFilters then
 			for _, filterFunc in next, chatFilters do
-				local filter, new1, new2, new3, new4, new5, new6, new7, new8, new9, new10, new11, new12, new13 = filterFunc(frame, event, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13)
-				if filter then
-					return true
-				elseif new1 then
-					arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13 = new1, new2, new3, new4, new5, new6, new7, new8, new9, new10, new11, new12, new13
+				if notChatHistory or filterFunc ~= CH.DPSReportFilter then
+					local filter, new1, new2, new3, new4, new5, new6, new7, new8, new9, new10, new11, new12, new13 = filterFunc(frame, event, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13)
+					if filter then
+						return true
+					elseif new1 then
+						arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13 = new1, new2, new3, new4, new5, new6, new7, new8, new9, new10, new11, new12, new13
+					end
 				end
 			end
 		end
@@ -2281,11 +2432,7 @@ function CH:FCFDock_ScrollToSelectedTab(dock)
 	dock.scrollFrame:ClearAllPoints()
 	dock.scrollFrame:Point('LEFT', (logchat and logchat.isDocked and logchattab) or CH:GetTab(dock.primary), 'RIGHT')
 
-	if dock.overflowButton:IsShown() then
-		dock.scrollFrame:Point('BOTTOMRIGHT', dock.overflowButton, 'BOTTOMLEFT')
-	else
-		dock.scrollFrame:Point('BOTTOMRIGHT', dock, 'BOTTOMRIGHT')
-	end
+	dock.scrollFrame:Point('BOTTOMRIGHT', dock, 'BOTTOMRIGHT', dock.overflowButton:IsShown() and -dock.overflowButton:GetWidth() or 0, 0)
 
 	E:Delay(0.01, SettleDockTabs)
 end
@@ -2324,8 +2471,8 @@ local FindURL_Events = {
 	'CHAT_MSG_RAID',
 	'CHAT_MSG_RAID_LEADER',
 	'CHAT_MSG_RAID_WARNING',
-	'CHAT_MSG_BATTLEGROUND',
-	'CHAT_MSG_BATTLEGROUND_LEADER',
+	'CHAT_MSG_INSTANCE_CHAT',
+	'CHAT_MSG_INSTANCE_CHAT_LEADER',
 	'CHAT_MSG_CHANNEL',
 	'CHAT_MSG_SAY',
 	'CHAT_MSG_YELL',
@@ -2558,6 +2705,8 @@ CH.TabStyles = {
 	CURVE1	= '%s(|r %s %s)|r',
 }
 
+local TAB_PADDING = -10
+
 local function TabDecorationWidth(tab, text, decorated)
 	local measure = CH.TabMeasure
 	if not measure then
@@ -2597,12 +2746,13 @@ function CH:FCFTab_UpdateColors(tab, selected)
 		decorated = format(CH.TabStyles[CH.db.tabSelector] or CH.TabStyles.ARROW1, hexColor, text, hexColor)
 	end
 
-	tab.sizePadding = (selected or not tab.Text) and 0 or TabDecorationWidth(tab, text, decorated)
+	local fitsText = not chat.isDocked or chat.isStaticDocked
+	tab.sizePadding = TAB_PADDING + ((fitsText and not selected and tab.Text) and TabDecorationWidth(tab, text, decorated) or 0)
 
 	if selected then -- color tables are class updated in UpdateMedia
 		tab:SetText(decorated)
 
-		if CH.db.tabSelectedTextEnabled then
+		if CH.db.tabSelectedTextEnabled and tab.Text then
 			local color = CH.db.tabSelectedTextColor
 			if color then
 				tab.Text:SetTextColor(color.r, color.g, color.b)
@@ -2817,6 +2967,11 @@ function CH:Initialize()
 	if not ElvCharacterDB.ChatEditHistory then ElvCharacterDB.ChatEditHistory = {} end
 	if not ElvCharacterDB.ChatHistoryLog or not CH.db.chatHistory then ElvCharacterDB.ChatHistoryLog = {} end
 
+	CH:SecureHook('FCFTab_UpdateColors')
+	CH:SecureHook('FCFDock_SelectWindow')
+	CH:SecureHook('FCFDock_ScrollToSelectedTab')
+
+	CH:ForEachChat(RestoreChatPosition)
 	CH:SetupChat()
 	CH:DefaultSmileys()
 	CH:UpdateChatKeywords()
@@ -2829,9 +2984,6 @@ function CH:Initialize()
 	CH:SecureHook('ChatEdit_DeactivateChat')
 	CH:SecureHook('ChatEdit_OnEnterPressed')
 	CH:SecureHook('ChatEdit_SetLastActiveWindow')
-	CH:SecureHook('FCFTab_UpdateColors')
-	CH:SecureHook('FCFDock_SelectWindow')
-	CH:SecureHook('FCFDock_ScrollToSelectedTab')
 	CH:SecureHook('FCF_SetButtonSide', 'PositionButtonFrame')
 	CH:SecureHook('FCF_Close', 'PostChatClose')
 	CH:SecureHook('FCF_DockFrame', 'SnappingChanged')
@@ -2849,12 +3001,15 @@ function CH:Initialize()
 	CH:RegisterEvent('UPDATE_FLOATING_CHAT_WINDOWS', 'SetupChat')
 	CH:RegisterEvent('GROUP_ROSTER_UPDATE', 'CheckLFGRoles')
 	CH:RegisterEvent('CVAR_UPDATE')
+	CH:RegisterEvent('PLAYER_ENTERING_WORLD', 'PositionChats')
 
 	if _G.WIM then
 		_G.WIM.RegisterWidgetTrigger('chat_display', 'whisper,chat,w2w,demo', 'OnHyperlinkClick', function(self) CH.clickedframe = self end)
 		_G.WIM.RegisterItemRefHandler('url', HyperLinkedURL)
 		_G.WIM.RegisterItemRefHandler('cpl', HyperLinkedCPL)
 	end
+
+	CH:UpdateDPSLinks()
 
 	for _, event in ipairs(FindURL_Events) do
 		_G.ChatFrame_AddMessageEventFilter(event, CH[event] or CH.FindURL)

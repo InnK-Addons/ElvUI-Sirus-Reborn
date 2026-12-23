@@ -152,6 +152,8 @@ local function LoadSkin()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.wardrobe then return end
 
 	local frame = _G.WardrobeFrame
+	if not frame then return end
+
 	S:HandleSirusFrame(frame)
 
 	if frame.TitleText then

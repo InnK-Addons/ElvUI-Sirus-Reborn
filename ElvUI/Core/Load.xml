@@ -1,5 +1,5 @@
 <Ui xmlns='http://www.blizzard.com/wow/ui/'>
-	<Script file='init.lua'/>
+	<Script file='Init.lua'/>
 	<Include file ='Developer\Load_Developer.xml'/>
 	<Include file ='..\Locales\Load_Locales.xml'/>
 	<Include file ='Media\Load_Media.xml'/>

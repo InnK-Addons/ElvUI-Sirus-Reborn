@@ -23,10 +23,7 @@ local function HandleSearchHistory(History)
 	for i = 1, #History.buttons do
 		local button = History.buttons[i]
 		button:StripTextures()
-		button.SelectedTexture:SetTexture(E.media.blankTex)
-		button.SelectedTexture:SetVertexColor(unpack(E.media.rgbvaluecolor))
-		button.SelectedTexture:SetAlpha(0.35)
-		button.SelectedTexture:SetInside()
+		S:HandleSelectedTexture(button.SelectedTexture)
 		button.Text:FontTemplate()
 	end
 
@@ -120,7 +117,6 @@ local function SkinItemDisplay(frame)
 	if ItemButton.Icon then S:HandleIcon(ItemButton.Icon, true) end
 	if ItemButton.IconBorder and ItemButton.Icon and ItemButton.Icon.backdrop then
 		S:HandleIconBorder(ItemButton.IconBorder, ItemButton.Icon.backdrop)
-		ItemButton.IconBorder:Kill()
 	end
 
 	local highlight = ItemButton.GetHighlightTexture and ItemButton:GetHighlightTexture()
@@ -234,7 +230,6 @@ local function HandleSellFrame(frame)
 
 	if ItemButton.IconBorder and ItemButton.Icon and ItemButton.Icon.backdrop then
 		S:HandleIconBorder(ItemButton.IconBorder, ItemButton.Icon.backdrop)
-		ItemButton.IconBorder:Kill()
 	end
 
 	if frame.SecondaryPriceInput and frame.SecondaryPriceInput.MoneyInputFrame then

@@ -268,6 +268,8 @@ function NP:StyleFilterSetChanges(frame, actions, HealthColorChanged, BorderChan
 		--hide the bars
 		if frame.CastBar:IsShown() then frame.CastBar:Hide() end
 		if frame.Health:IsShown() then frame.Health:Hide() end
+		NP:Update_ThreatText(frame)
+		NP:Update_TargetText(frame)
 		--hide the target indicator
 		NP:Configure_Glow(frame)
 		NP:Update_Glow(frame)
@@ -285,6 +287,8 @@ function NP:StyleFilterSetChanges(frame, actions, HealthColorChanged, BorderChan
 		end
 		if not NameColorChanged and not IconOnlyChanged then
 			NP:Update_Name(frame, true)
+		elseif not IconOnlyChanged then
+			NP:Update_Title(frame)
 		end
 	end
 	if IconChanged and (NP.Totems[frame.UnitName] or NP.UniqueUnits[frame.UnitName]) then
@@ -302,6 +306,8 @@ function NP:StyleFilterSetChanges(frame, actions, HealthColorChanged, BorderChan
 		if frame.Health:IsShown() then frame.Health:Hide() end
 		frame.Level:SetText()
 		frame.Name:SetText()
+		if frame.Title then frame.Title:Hide() end
+		NP:SetTextLayersShown(frame, false)
 		NP:Configure_Glow(frame)
 		NP:Update_Glow(frame)
 		NP:Update_RaidIcon(frame)
@@ -366,6 +372,8 @@ function NP:StyleFilterClearChanges(frame, HealthColorChanged, BorderChanged, Fl
 		frame.NameOnlyChanged = nil
 		if NP.db.units[frame.UnitType].health.enable or (frame.isTarget and NP.db.alwaysShowTargetHealth) then
 			frame.Health:Show()
+			NP:Update_ThreatText(frame)
+			NP:Update_TargetText(frame)
 			NP:Configure_Glow(frame)
 			NP:Update_Glow(frame)
 		end
@@ -387,12 +395,15 @@ function NP:StyleFilterClearChanges(frame, HealthColorChanged, BorderChanged, Fl
 	end
 	if IconOnlyChanged then
 		frame.IconOnlyChanged = nil
+		NP:SetTextLayersShown(frame, true)
 		NP:Update_IconFrame(frame)
 		if NP.db.units[frame.UnitType].iconFrame and NP.db.units[frame.UnitType].iconFrame.enable then
 			NP:Configure_IconFrame(frame)
 		end
 		if NP.db.units[frame.UnitType].health.enable or (frame.isTarget and NP.db.alwaysShowTargetHealth) then
 			frame.Health:Show()
+			NP:Update_ThreatText(frame)
+			NP:Update_TargetText(frame)
 			NP:Configure_Glow(frame)
 			NP:Update_Glow(frame)
 		end

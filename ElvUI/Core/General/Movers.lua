@@ -3,7 +3,7 @@ local Sticky = E.Libs.SimpleSticky
 
 local _G = _G
 local abs = abs
-local type, unpack, pairs, error, ipairs = type, unpack, pairs, error, ipairs
+local type, unpack, pairs, next, error, ipairs = type, unpack, pairs, next, error, ipairs
 local format, split, find, strupper = format, strsplit, strfind, strupper
 local GetPixelToUIUnitFactor = PixelUtil.GetPixelToUIUnitFactor
 
@@ -26,42 +26,88 @@ end
 local function WidthChanged(frame, width)
 	if InCombatLockdown() then return end
 	frame.mover:SetWidth(width)
+	E:SnapMover(frame.mover)
 end
 
 local function HeightChanged(frame, height)
 	if InCombatLockdown() then return end
 	frame.mover:SetHeight(height)
+	E:SnapMover(frame.mover)
 end
 
 local snapPending, snapScheduled = {}, false
 
+local function IsSnapped(mover, point, anchor, relativePoint, x, y)
+	return mover.snapX and point == mover.snapPoint and anchor == mover.snapAnchor and relativePoint == mover.snapRelativePoint
+		and x and y and abs(x - mover.snapX) <= 0.001 and abs(y - mover.snapY) <= 0.001
+end
+
 local function SnapMoverToPixels(mover)
-	local region = mover.parent or mover
-	local left, bottom = region:GetLeft(), region:GetBottom()
-	if not left or not bottom then return end
-
-	local scale = region:GetEffectiveScale()
-	if not scale or scale <= 0 then return end
-
-	local factor = GetPixelToUIUnitFactor()
-	local offsetX = (left * scale / factor) % 1
-	local offsetY = (bottom * scale / factor) % 1
-	if offsetX > 0.5 then offsetX = offsetX - 1 end
-	if offsetY > 0.5 then offsetY = offsetY - 1 end
-	if abs(offsetX) < 0.01 and abs(offsetY) < 0.01 then return end
-
 	local point, anchor, relativePoint, x, y = mover:GetPoint()
 	if not point or not x or not y then return end
 
-	local pixel = factor / scale
+	local region = mover.parent or mover
+	local _, regionAnchor = region:GetPoint()
+	if regionAnchor ~= mover then region = mover end
+
+	local left, bottom = region:GetLeft(), region:GetBottom()
+	if not left or not bottom then return end
+
+	local scale, moverScale = region:GetEffectiveScale(), mover:GetEffectiveScale()
+	if not scale or scale < 0.01 or not moverScale or moverScale < 0.01 then return end
+
+	if not IsSnapped(mover, point, anchor, relativePoint, x, y) then
+		mover.baseX, mover.baseY = x, y
+	end
+
+	local factor = GetPixelToUIUnitFactor()
+	local pixel = factor / moverScale
+	local offsetX = (left * scale / factor - (x - mover.baseX) / pixel) % 1
+	local offsetY = (bottom * scale / factor - (y - mover.baseY) / pixel) % 1
+	if offsetX > 0.5 then offsetX = offsetX - 1 end
+	if offsetY > 0.5 then offsetY = offsetY - 1 end
+
+	local snapX, snapY = mover.baseX - offsetX * pixel, mover.baseY - offsetY * pixel
+	mover.snapX, mover.snapY = snapX, snapY
+	mover.snapAnchor, mover.snapPoint, mover.snapRelativePoint = anchor, point, relativePoint
+	if abs(snapX - x) < 0.001 and abs(snapY - y) < 0.001 then return end
+
 	mover:ClearAllPoints()
-	mover:SetPoint(point, anchor, relativePoint, x - (offsetX * pixel), y - (offsetY * pixel))
+	mover:SetPoint(point, anchor, relativePoint, snapX, snapY)
 end
 
-local function FlushMoverSnaps()
+local function IsScreenAnchored(mover)
+	local _, anchor = mover:GetPoint()
+	return not anchor or anchor == UIParent or anchor == E.UIParent
+end
+
+local function FlushMoverSnaps(_, event)
+	if InCombatLockdown() then
+		E:RegisterEventForObject('PLAYER_REGEN_ENABLED', snapPending, FlushMoverSnaps)
+		return
+	end
+	if event == 'PLAYER_REGEN_ENABLED' then
+		E:UnregisterEventForObject(event, snapPending, FlushMoverSnaps)
+	end
 	snapScheduled = false
 
-	if InCombatLockdown() then return end
+	local snapped
+	for mover in pairs(snapPending) do
+		if IsScreenAnchored(mover) then
+			snapPending[mover] = nil
+			snapped = true
+
+			SnapMoverToPixels(mover)
+		end
+	end
+
+	if snapped and next(snapPending) then
+		snapScheduled = true
+
+		E:Delay(0, FlushMoverSnaps)
+
+		return
+	end
 
 	for mover in pairs(snapPending) do
 		snapPending[mover] = nil
@@ -86,7 +132,7 @@ local function GetPoint(obj)
 	local point, anchor, secondaryPoint, x, y = obj:GetPoint()
 	if not anchor then anchor = UIParent end
 
-	return format('%s,%s,%s,%d,%d', point, anchor:GetName(), secondaryPoint, x and E:Round(x) or 0, y and E:Round(y) or 0)
+	return format('%s,%s,%s,%s,%s', point, anchor:GetName(), secondaryPoint, x and E:Round(x, 2) or 0, y and E:Round(y, 2) or 0)
 end
 
 local function GetSettingPoints(text)
@@ -107,7 +153,7 @@ local function UpdateCoords(self)
 end
 
 function E:SetMoverPoints(name, parent)
-	local holder = E.CreatedMovers[name]
+	local holder = E.CreatedMovers[name] or E.DisabledMovers[name]
 	if not holder then return end
 
 	local point1, relativeTo1, relativePoint1, xOffset1, yOffset1 = unpack(holder.originPoint)
@@ -117,6 +163,7 @@ function E:SetMoverPoints(name, parent)
 	end
 
 	if point2 then
+		holder.mover.snapX = nil
 		holder.mover:ClearAllPoints()
 		holder.mover:SetPoint(point2, relativeTo2, relativePoint2, xOffset2, yOffset2)
 	end
@@ -131,11 +178,13 @@ function E:SetMoverPoints(name, parent)
 
 		if point1 then
 			local setPoint = parent.SetPointBase or parent.SetPoint
-			setPoint(parent, point1, parent.mover, 0, 0)
+			setPoint(parent, point1, holder.mover, 0, 0)
 		end
 	end
 
-	E:SnapMover(holder.mover)
+	if E.CreatedMovers[name] then
+		E:SnapMover(holder.mover)
+	end
 end
 
 local isDragging = false
@@ -154,6 +203,7 @@ local function HandlePostDrag(self, event)
 end
 
 local function StartMoving(frame)
+	frame.snapX = nil
 	Sticky:StartMoving(frame, E.db.general.stickyFrames and E.snapBars, frame.snapOffset, frame.snapOffset, frame.snapOffset, frame.snapOffset)
 end
 
@@ -187,7 +237,7 @@ local function StopMoving(frame)
 end
 
 local function OnDragStop(frame)
-	if E:AlertCombat() then return end
+	if not isDragging or E:AlertCombat() then return end
 
 	if _G.ElvUIGrid and E.ConfigurationMode then
 		E:UIFrameFadeOut(_G.ElvUIGrid, 0.75, _G.ElvUIGrid:GetAlpha(), 0.4)
@@ -200,13 +250,34 @@ local function OnDragStop(frame)
 	StopMoving(frame)
 end
 
+local function RestoreDraggedMover(mover, event)
+	if InCombatLockdown() then
+		E:RegisterEventForObject('PLAYER_REGEN_ENABLED', mover, RestoreDraggedMover)
+		return
+	end
+	if event then E:UnregisterEventForObject(event, mover, RestoreDraggedMover) end
+	E:SetMoverPoints(mover.name)
+end
+
+local function OnHide(self)
+	if not isDragging or coordFrame.child ~= self then return end
+
+	coordFrame.child = nil
+	coordFrame:Hide()
+	isDragging = false
+
+	Sticky:StopMoving(self)
+	RestoreDraggedMover(self)
+end
+
 local function OnEnter(self)
 	if isDragging then return end
 
+	local alpha = E.db.general.moverTransparency
 	for _, frame in pairs(E.CreatedMovers) do
 		local mover = frame.mover
 		if mover:IsShown() and mover ~= self then
-			E:UIFrameFadeOut(mover, 0.75, mover:GetAlpha(), 0.5)
+			E:UIFrameFadeOut(mover, 0.75, mover:GetAlpha(), alpha < 0.5 and alpha or 0.5)
 		end
 	end
 
@@ -221,10 +292,11 @@ end
 local function OnLeave(self)
 	if isDragging then return end
 
+	local alpha = E.db.general.moverTransparency
 	for _, frame in pairs(E.CreatedMovers) do
 		local mover = frame.mover
 		if mover:IsShown() and mover ~= self then
-			E:UIFrameFadeIn(mover, 0.75, mover:GetAlpha(), 1)
+			E:UIFrameFadeIn(mover, 0.75, mover:GetAlpha(), alpha)
 		end
 	end
 
@@ -298,6 +370,7 @@ local function UpdateMover(name, parent, textString, overlay, snapOffset, postdr
 	f:SetMovable(true)
 	f:SetTemplate('Transparent', nil, nil, true)
 	f:SetSize(parent:GetSize())
+	f:SetAlpha(E.db.general.moverTransparency)
 	f:Hide()
 
 	local fs = f:CreateFontString(nil, 'OVERLAY')
@@ -339,6 +412,7 @@ local function UpdateMover(name, parent, textString, overlay, snapOffset, postdr
 	f:SetScript('OnMouseUp', OnMouseUp)
 	f:SetScript('OnMouseWheel', OnMouseWheel)
 	f:SetScript('OnShow', OnShow)
+	f:SetScript('OnHide', OnHide)
 	f:SetScript('OnEvent', HandlePostDrag)
 	f:RegisterEvent('PLAYER_ENTERING_WORLD')
 end
@@ -348,18 +422,27 @@ function E:CalculateMoverPoints(mover, nudgeX, nudgeY)
 	local width = UIParent:GetRight()
 	local x, y = mover:GetCenter()
 
+	-- Keep the logical position between nudges, including subpixel offsets.
+	local dx, dy = 0, 0
+	if mover.snapX then
+		local p, anchor, relativePoint, px, py = mover:GetPoint()
+		if IsSnapped(mover, p, anchor, relativePoint, px, py) then
+			dx, dy = mover.baseX - px, mover.baseY - py
+		end
+	end
+
 	local point, nudgePoint, nudgeInversePoint = 'BOTTOM', 'BOTTOM', 'TOP'
-	if y >= centerY then -- TOP: 1080p = 540
+	if y + dy >= centerY then -- TOP: 1080p = 540
 		point, nudgePoint, nudgeInversePoint = 'TOP', 'TOP', 'BOTTOM'
 		y = -(UIParent:GetTop() - mover:GetTop())
 	else
 		y = mover:GetBottom()
 	end
 
-	if x >= (width * 2 / 3) then -- RIGHT: 1080p = 1280
+	if x + dx >= (width * 2 / 3) then -- RIGHT: 1080p = 1280
 		point, nudgePoint, nudgeInversePoint = point..'RIGHT', 'RIGHT', 'LEFT'
 		x = mover:GetRight() - width
-	elseif x <= (width / 3) then -- LEFT: 1080p = 640
+	elseif x + dx <= (width / 3) then -- LEFT: 1080p = 640
 		point, nudgePoint, nudgeInversePoint = point..'LEFT', 'LEFT', 'RIGHT'
 		x = mover:GetLeft()
 	else
@@ -367,8 +450,8 @@ function E:CalculateMoverPoints(mover, nudgeX, nudgeY)
 	end
 
 	--Update coordinates if nudged
-	x = x + (nudgeX or 0)
-	y = y + (nudgeY or 0)
+	x = x + dx + (nudgeX or 0)
+	y = y + dy + (nudgeY or 0)
 
 	return x, y, point, nudgePoint, nudgeInversePoint
 end
@@ -378,7 +461,7 @@ function E:HasMoverBeenMoved(name)
 end
 
 function E:GetMoverLayout(name)
-	local holder = E.CreatedMovers[name]
+	local holder = E.CreatedMovers[name] or E.DisabledMovers[name]
 	if not holder then return end
 
 	local layout, all = E.LayoutMoverPositions[E.db.layoutSet], E.LayoutMoverPositions.ALL
@@ -397,6 +480,18 @@ function E:SetMoverSnapOffset(name, offset)
 	if not holder then return end
 	holder.mover.snapOffset = offset or -2
 	holder.snapoffset = offset or -2
+end
+
+function E:UpdateMoverTransparency()
+	local alpha = E.db.general.moverTransparency
+
+	for _, holder in pairs(E.CreatedMovers) do
+		holder.mover:SetAlpha(alpha)
+	end
+
+	for _, holder in pairs(E.DisabledMovers) do
+		holder.mover:SetAlpha(alpha)
+	end
 end
 
 function E:CreateMover(parent, name, textString, overlay, snapoffset, postdrag, types, shouldDisable, configString, ignoreSizeChanged)
@@ -486,20 +581,22 @@ function E:ResetMovers(arg)
 	local all = not arg or arg == ''
 	if all then E.db.movers = nil end
 
-	for name, holder in pairs(E.CreatedMovers) do
-		if all or (holder.mover and holder.mover.textString == arg) then
-			if E.db.movers then
-				E.db.movers[name] = nil
-			end
+	for _, movers in ipairs({E.CreatedMovers, E.DisabledMovers}) do
+		for name, holder in pairs(movers) do
+			if all or name == arg or (holder.mover and holder.mover.textString == arg) then
+				if E.db.movers then
+					E.db.movers[name] = nil
+				end
 
-			E:SetMoverPoints(name)
+				E:SetMoverPoints(name)
 
-			if holder.mover then
-				HandlePostDrag(holder.mover)
-			end
+				if holder.mover then
+					HandlePostDrag(holder.mover)
+				end
 
-			if not all then
-				break
+				if not all then
+					return
+				end
 			end
 		end
 	end
@@ -519,6 +616,12 @@ function E:SetMoversPositions()
 	for name in pairs(E.CreatedMovers) do
 		E:SetMoverPoints(name)
 	end
+
+	for name in pairs(E.DisabledMovers) do
+		E:SetMoverPoints(name)
+	end
+
+	E:UpdateMoverTransparency()
 end
 
 function E:SetMoversClampedToScreen(value)

@@ -39,7 +39,7 @@ end)
 
 function UF:PostUpdateRunes(rune, _, start, duration, isReady)
 	local frame = self.origParent
-	if isReady or not start or duration == 0 or not (frame and frame.db.classbar.showRuneTimer) then
+	if isReady or not start or duration == 0 or not (frame and frame.USE_CLASSBAR and frame.db.classbar.showRuneTimer) then
 		rune.timerText:SetText("")
 		runeTimer.runes[rune] = nil
 	else
@@ -48,6 +48,8 @@ function UF:PostUpdateRunes(rune, _, start, duration, isReady)
 		runeTimer:Show()
 	end
 end
+
+local function IgnoreRuneVisibility() end
 
 function UF:Configure_ClassBar(frame)
 	if not frame.VARIABLES_SET then return end
@@ -59,10 +61,28 @@ function UF:Configure_ClassBar(frame)
 	bars.origParent = frame
 
 	if not frame.USE_CLASSBAR then
-		if bars and bars.Holder then
+		if frame.ClassBar == "Runes" then
+			-- oUF keeps its vehicle-exit callback even when disabling the element.
+			if bars.OverrideVisibility ~= IgnoreRuneVisibility then
+				bars.previousRuneVisibility = bars.OverrideVisibility
+				bars.OverrideVisibility = IgnoreRuneVisibility
+			end
+			for i = 1, #bars do
+				runeTimer.runes[bars[i]] = nil
+			end
+			if not next(runeTimer.runes) then runeTimer:Hide() end
+		end
+		frame:DisableElement(frame.ClassBar)
+		bars:Hide()
+		if bars.Holder then
 			bars.Holder:Hide()
 		end
 		return
+	end
+
+	if bars.OverrideVisibility == IgnoreRuneVisibility then
+		bars.OverrideVisibility = bars.previousRuneVisibility
+		bars.previousRuneVisibility = nil
 	end
 
 	if (not self.thinBorders and not E.PixelMode) and frame.CLASSBAR_HEIGHT > 0 and frame.CLASSBAR_HEIGHT < 7 then
@@ -235,32 +255,9 @@ function UF:Configure_ClassBar(frame)
 		end
 	end
 
-	if frame.USE_CLASSBAR then
-		if frame.AdditionalPower and not frame:IsElementEnabled("AdditionalPower") then
-			frame:EnableElement("AdditionalPower")
-		end
-		if frame.Runes and not frame:IsElementEnabled("Runes") then
-			frame:EnableElement("Runes")
-		end
-		if frame.ClassPower and not frame:IsElementEnabled("ClassPower") then
-			frame:EnableElement("ClassPower")
-		end
-		if bars.Holder then
-			bars.Holder:Show()
-		end
-	else
-		if frame.AdditionalPower and frame:IsElementEnabled("AdditionalPower") then
-			frame:DisableElement("AdditionalPower")
-		end
-		if frame.Runes and frame:IsElementEnabled("Runes") then
-			frame:DisableElement("Runes")
-		end
-		if frame.ClassPower and frame:IsElementEnabled("ClassPower") then
-			frame:DisableElement("ClassPower")
-		end
-		if bars.Holder then
-			bars.Holder:Hide()
-		end
+	frame:EnableElement(frame.ClassBar, frame.realUnit or frame.unit)
+	if bars.Holder then
+		bars.Holder:Show()
 	end
 end
 
@@ -353,7 +350,7 @@ function UF:PostVisibilityRunes(enabled, stateChanged)
 		frame.MAX_CLASS_BAR = #self
 	end
 
-	if stateChanged then
+	if stateChanged and frame.USE_CLASSBAR then
 		ToggleResourceBar(frame[frame.ClassBar])
 		UF:Configure_ClassBar(frame)
 		UF:Configure_HealthBar(frame)

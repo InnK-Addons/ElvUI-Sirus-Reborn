@@ -11,6 +11,12 @@ S:AddCallback("Skin_Alerts", function()
 	local function SkinAchievementAlert(frame)
 		if frame and not frame.isSkinned then
 			local name = frame:GetName()
+			if not name then return end
+
+			local background, unlocked = _G[name.."Background"], _G[name.."Unlocked"]
+			local icon = _G[name.."Icon"]
+			local texture = _G[name.."IconTexture"] or (icon and icon.texture)
+			if not (background and unlocked and icon and texture) then return end
 
 			frame:DisableDrawLayer("OVERLAY")
 
@@ -20,19 +26,18 @@ S:AddCallback("Skin_Alerts", function()
 
 			S:SetBackdropHitRect(frame)
 
-			_G[name.."Background"]:SetTexture(nil)
-			_G[name.."Unlocked"]:SetTextColor(1, 1, 1)
+			background:SetTexture(nil)
+			unlocked:SetTextColor(1, 1, 1)
 
-			local icon = _G[name.."Icon"]
 			icon:DisableDrawLayer("BACKGROUND")
 			icon:DisableDrawLayer("OVERLAY")
 
-			icon.texture:ClearAllPoints()
-			icon.texture:Point("LEFT", frame, 13, 0)
-			icon.texture:SetTexCoords()
+			texture:ClearAllPoints()
+			texture:Point("LEFT", frame, 13, 0)
+			texture:SetTexCoords()
 
 			icon:CreateBackdrop("Default")
-			icon.backdrop:SetOutside(icon.texture)
+			icon.backdrop:SetOutside(texture)
 
 			frame.isSkinned = true
 		end

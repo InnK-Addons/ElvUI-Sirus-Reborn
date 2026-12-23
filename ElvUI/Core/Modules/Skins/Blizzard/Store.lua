@@ -106,10 +106,16 @@ end
 
 local function SkinStoreCategoryButton(btn)
 	if not btn or not btn.IsObjectType or not btn:IsObjectType("Button") then return end
-	if btn._ElvCategorySkinned then return end
+	if btn._ElvCategorySkinned then
+		btn.elvSelectedTex:SetShown(btn:GetChecked())
+		return
+	end
 	btn._ElvCategorySkinned = true
 
 	S:HandleButton(btn, false)
+	btn.elvSelectedTex = btn:CreateTexture()
+	S:HandleSelectedTexture(btn.elvSelectedTex)
+	btn.elvSelectedTex:SetShown(btn:GetChecked())
 	ClearPKBTChrome(btn)
 	S:ApplyElvUIFont(btn)
 	HookClearPKBTChrome(btn)
@@ -194,6 +200,8 @@ local function SkinStoreTabButton(btn)
 
 	if not btn._Elv_TabHooked then
 		btn._Elv_TabHooked = true
+		btn.elvSelectedTex = btn:CreateTexture()
+		S:HandleSelectedTexture(btn.elvSelectedTex)
 		if btn.SetThreeSliceAtlas then
 			hooksecurefunc(btn, "SetThreeSliceAtlas", function(self) clearChrome(self) end)
 		end
@@ -211,6 +219,8 @@ local function SkinStoreTabButton(btn)
 			S:ApplyElvUIFont(self)
 		end)
 	end
+
+	btn.elvSelectedTex:SetShown(btn:IsSelected())
 end
 
 local function SkinStoreRowButton(row)
@@ -635,6 +645,7 @@ local function LoadSkin()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.store then return end
 
 	local function ApplySkin()
+		StoreFrame:SetScale(GetStoreFrameScale())
 		StoreFrame:HookScript("OnShow", function()
 			StoreFrame:SetScale(GetStoreFrameScale())
 		end)

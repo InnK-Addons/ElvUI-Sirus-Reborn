@@ -7,6 +7,41 @@ local _G = _G
 local tinsert = tinsert
 
 local IsAddOnLoaded = IsAddOnLoaded
+local UnitClass, UnitIsPlayer = UnitClass, UnitIsPlayer
+
+local function UpdateClassIcon(frame, _, unit)
+	local icon = frame.ClassIcon
+	local class = unit and UnitIsPlayer(unit) and select(2, UnitClass(unit))
+	if class and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[class] then
+		icon:SetTexCoord(E:GetClassCoords(class))
+		icon:Show()
+	else
+		icon:Hide()
+	end
+end
+
+local function EnableClassIcon(frame)
+	return frame.unitframeType == "target" and frame.ClassIcon and frame.db and frame.db.classIcon and frame.db.classIcon.enable
+end
+
+local function DisableClassIcon(frame)
+	frame.ClassIcon:Hide()
+end
+
+ElvUF:AddElement("ClassIcon", UpdateClassIcon, EnableClassIcon, DisableClassIcon)
+
+local function ConfigureClassIcon(frame)
+	local db = frame.db.classIcon
+	if db and db.enable then
+		local icon = frame.ClassIcon
+		icon:Size(db.size)
+		icon:ClearAllPoints()
+		icon:Point("CENTER", frame, "TOP", db.xOffset, db.yOffset)
+		frame:EnableElement("ClassIcon")
+	else
+		frame:DisableElement("ClassIcon")
+	end
+end
 
 function UF:Construct_TargetFrame(frame)
 	frame.Health = self:Construct_HealthBar(frame, true, true, "RIGHT")
@@ -39,6 +74,9 @@ function UF:Construct_TargetFrame(frame)
 	frame.Fader = self:Construct_Fader()
 	frame.Cutaway = self:Construct_Cutaway(frame)
 	frame.HeadHuntingWantedFrame = self:Construct_HeadHuntingWanted(frame)
+	frame.ClassIcon = frame.RaisedElementParent:CreateTexture(nil, "ARTWORK")
+	frame.ClassIcon:SetTexture([[Interface\WorldStateFrame\Icons-Classes]])
+	frame.ClassIcon:Hide()
 
 	frame.customTexts = {}
 	frame:Point("BOTTOM", E.UIParent, "BOTTOM", 342, 139)
@@ -67,7 +105,8 @@ function UF:Update_TargetFrame(frame, db)
 
 		frame.USE_PORTRAIT = db.portrait and db.portrait.enable
 		frame.USE_PORTRAIT_OVERLAY = frame.USE_PORTRAIT and (db.portrait.overlay or frame.ORIENTATION == "MIDDLE")
-		frame.PORTRAIT_WIDTH = (frame.USE_PORTRAIT_OVERLAY or not frame.USE_PORTRAIT) and 0 or db.portrait.width
+		frame.PORTRAIT_DETACHED = frame.USE_PORTRAIT and not frame.USE_PORTRAIT_OVERLAY and db.portrait.detachFromFrame
+		frame.PORTRAIT_WIDTH = (frame.USE_PORTRAIT_OVERLAY or frame.PORTRAIT_DETACHED or not frame.USE_PORTRAIT) and 0 or db.portrait.width
 
 		frame.CAN_HAVE_CLASSBAR = db.combobar.enable
 		frame.MAX_CLASS_BAR = MAX_COMBO_POINTS
@@ -79,7 +118,7 @@ function UF:Update_TargetFrame(frame, db)
 		frame.CLASSBAR_WIDTH = frame.UNIT_WIDTH - ((frame.BORDER+frame.SPACING)*2) - frame.PORTRAIT_WIDTH - frame.POWERBAR_OFFSET
 		frame.CLASSBAR_YOFFSET = (not frame.USE_CLASSBAR or not frame.CLASSBAR_SHOWN or frame.CLASSBAR_DETACHED) and 0 or (frame.USE_MINI_CLASSBAR and (frame.SPACING+(frame.CLASSBAR_HEIGHT/2)) or (frame.CLASSBAR_HEIGHT + frame.SPACING))
 
-		frame.USE_INFO_PANEL = not frame.USE_MINI_POWERBAR and not frame.USE_POWERBAR_OFFSET and db.infoPanel.enable
+		frame.USE_INFO_PANEL = not frame.USE_POWERBAR_OFFSET and db.infoPanel.enable
 		frame.INFO_PANEL_HEIGHT = frame.USE_INFO_PANEL and db.infoPanel.height or 0
 
 		frame.BOTTOM_OFFSET = UF:GetHealthBottomOffset(frame)
@@ -154,6 +193,7 @@ function UF:Update_TargetFrame(frame, db)
 	UF:Configure_PVPIcon(frame)
 
 	UF:Configure_HeadHuntingWanted(frame)
+	ConfigureClassIcon(frame)
 
 	--CustomTexts
 	UF:Configure_CustomTexts(frame)

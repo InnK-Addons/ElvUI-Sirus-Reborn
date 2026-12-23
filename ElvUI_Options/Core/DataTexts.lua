@@ -12,7 +12,6 @@ local gsub, next, wipe, ceil = gsub, next, wipe, ceil
 local format, tostring, tonumber = format, tostring, tonumber
 
 local CopyTable = CopyTable
-local GetItemInfo = GetItemInfo
 
 local currencyList, DTPanelOptions = {}, {}
 
@@ -143,7 +142,7 @@ local function CreateDTOptions(name, data)
 	if data.isCurrency then
 		local currency = E.global.datatexts.customCurrencies[name] -- name is actually the currencyID
 
-		currency.name = currency.name or GetItemInfo(name)
+		currency.name = currency.name or select(2, DT:CurrencyInfo(name))
 		if currency.name == nil then return end
 
 		optionTable = ACH:Group(format('%s |cFF888888[%s]|r', currency.name, name), nil, 1, nil, function(info) return E.global.datatexts.customCurrencies[name][info[#info]] end, function(info, value) E.global.datatexts.customCurrencies[name][info[#info]] = value DT:LoadDataTexts() end)
@@ -197,6 +196,9 @@ local function CreateDTOptions(name, data)
 
 		if name == 'ArenaRating' then
 			optionTable.args.brackets = ACH:MultiSelect(_G.PVP_YOUR_RATING, nil, 1, { showSolo = L["Solo"], show2v2 = '2x2', show3v3 = '3x3', showRBG = 'RBG' }, nil, nil, function(_, key) return settings[key] end, function(_, key, value) settings[key] = value DT:ForceUpdate_DataText(name) end)
+		elseif name == 'Armor Penetration' or name == 'Expertise' then
+			optionTable.args.textFormat.values = { CUR = L["Number"], PERCENT = L["Percent"] }
+			optionTable.args.disableTooltip = ACH:Toggle(L["Disable Tooltip"], nil, 1)
 		elseif name == 'Bags' then
 			optionTable.args.textFormat.values = { FREE = L["Only Free Slots"], USED = L["Only Used Slots"], FREE_TOTAL = L["Free/Total"], USED_TOTAL = L["Used/Total"] }
 		elseif name == 'Combat' then
@@ -217,16 +219,20 @@ local function CreateDTOptions(name, data)
 			optionTable.args.tooltipLines = ACH:Group(L["Tooltip Lines"], nil, -1)
 			optionTable.args.tooltipLines.inline = true
 
-			for i, info in ipairs(G.datatexts.settings.Currencies.tooltipData) do
-				if not info[2] then
-					local Group = ACH:Group(info[1], nil, i)
-					Group.inline = true
+			function DT:UpdateCurrencyOptions()
+				wipe(optionTable.args.tooltipLines.args)
+				for i, info in ipairs(G.datatexts.settings.Currencies.tooltipData) do
+					if not info[2] then
+						local Group = ACH:Group(info[1], nil, i)
+						Group.inline = true
 
-					optionTable.args.tooltipLines.args[tostring(i)] = Group
-				elseif info[3] then
-					optionTable.args.tooltipLines.args[tostring(info[3])].args[tostring(i)] = ACH:Toggle(info[1], nil, i, nil, nil, nil, function() return settings.idEnable[info[2]] end, function(_, value) settings.idEnable[info[2]] = value end)
+						optionTable.args.tooltipLines.args[tostring(i)] = Group
+					elseif info[3] then
+						optionTable.args.tooltipLines.args[tostring(info[3])].args[tostring(i)] = ACH:Toggle(info[1], nil, i, nil, nil, nil, function() return settings.idEnable[info[2]] end, function(_, value) settings.idEnable[info[2]] = value end)
+					end
 				end
 			end
+			DT:UpdateCurrencyOptions()
 		elseif name == 'Durability' then
 			optionTable.args.percThreshold = ACH:Range(L["Flash Threshold"], L["The durability percent that the datatext will start flashing.  Set to -1 to disable"], 5, { min = -1, max = 99, step = 1 }, nil, function(info) return settings[info[#info]] end, function(info, value) settings[info[#info]] = value; DT:ForceUpdate_DataText(name) end)
 		elseif name == 'Friends' then

@@ -1,4 +1,5 @@
 local E, L = unpack(ElvUI)
+local B = E:GetModule("Bags")
 local _G = _G
 local select = select
 local GetItemInfo = GetItemInfo
@@ -61,13 +62,54 @@ end
 
 hooksecurefunc(_G.GameTooltip, "SetMerchantItem", MerchantItemButton_AltStackHint)
 
+local function SetKnownRecipe(button, known)
+	local icon = _G[button:GetName().."IconTexture"]
+	local db = E.db.bags
+	if known or button.knownRecipeDesaturated then
+		button.knownRecipeDesaturated = known and db.knownRecipeDesaturate
+		icon:SetDesaturated(button.knownRecipeDesaturated or false)
+	end
+	B:SetKnownRecipeMark(button, icon, known and db.knownRecipeMark)
+end
+
+function B:UpdateMerchantKnownRecipes()
+	if not E.db or not E.db.bags or not _G.MerchantFrame:IsShown() then return end
+	local enabled = E.db.bags.knownRecipeMark or E.db.bags.knownRecipeDesaturate
+	local buyback = _G.MerchantFrame.selectedTab == 2
+	local numItems = buyback and GetNumBuybackItems() or GetMerchantNumItems()
+
+	for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE) do
+		local button = _G["MerchantItem"..i.."ItemButton"]
+		local known
+		if enabled and button:IsVisible() then
+			local index = button:GetID()
+			if index > 0 and index <= numItems then
+				if buyback then
+					known = B:IsKnownRecipeLink(GetBuybackItemLink(index))
+				elseif button.hasItem then
+					known = select(3, GetMerchantItemInfoEx(index))
+				end
+			end
+		end
+
+		-- The native checkmark is reused by both merchant tabs.
+		if button.Checkmark then button.Checkmark:Hide() end
+		SetKnownRecipe(button, known)
+	end
+
+	local last = enabled and GetNumBuybackItems() or 0
+	SetKnownRecipe(_G.MerchantBuyBackItemItemButton, last > 0 and B:IsKnownRecipeLink(GetBuybackItemLink(last)))
+end
+
+hooksecurefunc("MerchantFrame_Update", B.UpdateMerchantKnownRecipes)
+
 local buttons = {}
 local function UpdateAltMouse()
 	local enabled = IsAltKeyDown() and not IsControlKeyDown() and not IsShiftKeyDown()
 	for _, button in ipairs(buttons) do button:EnableMouse(enabled) end
 end
 local function InstallAltStackButtons()
-	for i = 1, 12 do
+	for i = 1, math.max(MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE) do
 		local button = _G["MerchantItem"..i.."ItemButton"]
 		if button and not button.elvAltStackButton then
 			local altButton = CreateFrame("Button", nil, button)

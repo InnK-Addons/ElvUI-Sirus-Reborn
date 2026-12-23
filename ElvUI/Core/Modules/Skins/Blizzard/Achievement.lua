@@ -631,3 +631,76 @@ S:AddCallbackForAddon("Blizzard_AchievementUI", "Skin_Sirus_AchievementUI", func
 	S:HandleCloseButton(searchResults.CloseButton)
 	S:HandleSirusScrollBar(searchScrollFrame.scrollBar)
 end)
+
+S:AddCallbackForAddon("Blizzard_AchievementUI", "AnimatedAchievementBars", function()
+	if not E.private.skins.animatedAchievementBars or not _G.CreateAnimationGroup then return end
+
+	local function AnimateStatusBar(bar, noNumber)
+		bar.elvProgressAnimation = _G.CreateAnimationGroup(bar)
+		bar.elvProgressAnimation.progress = bar.elvProgressAnimation:CreateAnimation("Progress")
+		bar.elvProgressAnimation.progress:SetEasing("Out")
+		bar.elvProgressAnimation.progress:SetDuration(1.7)
+
+		bar.elvProgressAnimation.color = bar.elvProgressAnimation:CreateAnimation("Color")
+		bar.elvProgressAnimation.color:SetEasing("Out")
+		bar.elvProgressAnimation.color:SetColorType("Statusbar")
+		bar.elvProgressAnimation.color:SetDuration(1.7)
+		bar.elvProgressAnimation.color.StartR, bar.elvProgressAnimation.color.StartG, bar.elvProgressAnimation.color.StartB = 1, 0, 0
+
+		if not noNumber then
+			bar.elvCountAnimation = _G.CreateAnimationGroup(bar.text or _G[bar:GetName().."Text"])
+			bar.elvCountAnimation.number = bar.elvCountAnimation:CreateAnimation("Number")
+			bar.elvCountAnimation.number:SetDuration(1.7)
+		end
+	end
+
+	local function PlayStatusBar(bar, noNumber)
+		if not bar then return end
+		local _, maxValue = bar:GetMinMaxValues()
+		local value = bar:GetValue()
+		if not bar.elvProgressAnimation then AnimateStatusBar(bar, noNumber) end
+
+		bar.elvProgressAnimation:Stop()
+		if bar.elvCountAnimation then
+			bar.elvCountAnimation:Stop()
+		end
+
+		if maxValue <= 0 or value > maxValue then return end
+		bar:SetValue(0)
+		bar.elvProgressAnimation.progress:SetChange(value)
+		bar.elvProgressAnimation.color:Reset()
+		bar.elvProgressAnimation.color:SetChange(E:ColorGradient(value / maxValue, 1, 0, 0, 1, 1, 0, 0, 1, 0))
+		bar.elvProgressAnimation:Play()
+
+		if not noNumber then
+			bar.elvCountAnimation.number:SetPostfix("/"..maxValue)
+			bar.elvCountAnimation.number:SetChange(value)
+			bar.elvCountAnimation:Play()
+		end
+	end
+
+	-- Use the values already chosen by the client, including guild achievements.
+	hooksecurefunc("AchievementFrameComparison_UpdateStatusBars", function(id)
+		if type(id) ~= "number" then return end
+		PlayStatusBar(AchievementFrameComparisonSummaryPlayerStatusBar)
+		PlayStatusBar(AchievementFrameComparisonSummaryFriendStatusBar)
+	end)
+
+	hooksecurefunc("AchievementFrameSummaryCategoriesStatusBar_Update", function()
+		PlayStatusBar(AchievementFrameSummaryCategoriesStatusBar)
+	end)
+
+	hooksecurefunc("AchievementFrameSummaryCategory_OnShow", function(bar)
+		PlayStatusBar(bar)
+	end)
+
+	hooksecurefunc("AchievementObjectives_DisplayCriteria", function(objectivesFrame)
+		local index = 1
+		local bar = _G["AchievementFrameProgressBar"..index]
+		while bar and bar:GetParent() == objectivesFrame and bar:IsShown() do
+			PlayStatusBar(bar, true)
+			index = index + 1
+			bar = _G["AchievementFrameProgressBar"..index]
+		end
+	end)
+end)

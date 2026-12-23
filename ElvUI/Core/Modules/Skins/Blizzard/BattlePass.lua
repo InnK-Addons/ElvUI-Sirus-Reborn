@@ -12,34 +12,19 @@ local function GetBattlePassFrameScale()
 	return parentScale
 end
 
-local function StyleTutorialButton(btn)
-	if not btn then
-		return
-	end
-	if btn.backdrop then
-		btn.backdrop:Hide()
-	end
-	if btn.HelpI then
-		btn.HelpI:SetAllPoints(btn)
-		btn.HelpI:SetDrawLayer("ARTWORK")
-		btn.HelpI:SetVertexColor(1, 1, 1)
-	end
-	local ht = (btn.GetHighlightTexture and btn:GetHighlightTexture()) or btn.HighlightTexture
-	if not ht then
-		ht = btn:CreateTexture(nil, "HIGHLIGHT")
-		ht:SetAllPoints(btn)
-		btn.HighlightTexture = ht
-	end
-	S:HandleButtonHighlight(ht, 1, 1, 1, 0.25)
-	if btn.SetHitRectInsets then
-		btn:SetHitRectInsets(4, 4, 4, 4)
-	end
-end
-
 local function CleanPageButton(btn)
 	if not btn then
 		return
 	end
+
+	local chrome = {}
+	for i = 1, (btn:GetNumRegions() or 0) do
+		local region = select(i, btn:GetRegions())
+		if region and region.IsObjectType and region:IsObjectType("Texture") then
+			chrome[#chrome + 1] = region
+		end
+	end
+
 	S:HandleButton(btn)
 
 	if btn.SetNormalTexture then
@@ -66,12 +51,9 @@ local function CleanPageButton(btn)
 		btn.DisabledBackground:SetAlpha(0)
 	end
 
-	for i = 1, (btn:GetNumRegions() or 0) do
-		local region = select(i, btn:GetRegions())
-		if region and region.IsObjectType and region:IsObjectType("Texture") then
-			region:SetTexture()
-			region:SetAlpha(0)
-		end
+	for _, region in next, chrome do
+		region:SetTexture()
+		region:SetAlpha(0)
 	end
 
 	btn:HookScript("OnShow", function(self)
@@ -90,12 +72,9 @@ local function CleanPageButton(btn)
 			self.DisabledBackground:SetTexture(0, 0, 0, 0)
 			self.DisabledBackground:SetAlpha(0)
 		end
-		for i = 1, (self:GetNumRegions() or 0) do
-			local r = select(i, self:GetRegions())
-			if r and r.IsObjectType and r:IsObjectType("Texture") then
-				r:SetTexture()
-				r:SetAlpha(0)
-			end
+		for _, r in next, chrome do
+			r:SetTexture()
+			r:SetAlpha(0)
 		end
 	end)
 end
@@ -208,6 +187,7 @@ local function HandleBattlePassFrame()
 
 	local f = _G.BattlePassFrame
 
+	f:SetScale(GetBattlePassFrameScale())
 	f:StripTextures(true)
 	f:SetTemplate("NoBackdrop")
 	if f.NineSlice then
@@ -307,7 +287,7 @@ local function HandleBattlePassFrame()
 			CleanPageButton(f.TopPanel.QuestPageButton)
 		end
 		if f.TopPanel.Tutorial then
-			StyleTutorialButton(f.TopPanel.Tutorial)
+			S:HandleSirusTutorialButton(f.TopPanel.Tutorial)
 		end
 	end
 
@@ -424,9 +404,8 @@ local function HandleBattlePassFrame()
 		if d.CloseButton then
 			S:HandleCloseButton(d.CloseButton)
 		end
-		if d.PurchaseButton then
-
-			ReskinPKBTButton(d.PurchaseButton)
+		if d.Content and d.Content.PurchaseButton then
+			ReskinPKBTButton(d.Content.PurchaseButton)
 		end
 		S:ApplyElvUIFont(d)
 	end

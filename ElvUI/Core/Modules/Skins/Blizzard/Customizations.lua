@@ -80,8 +80,89 @@ local function RowStateChanged(state)
 	UpdateRowBorder(state:GetParent())
 end
 
-local function SkinItemRow(row)
-	if not row or row.elvRowSkinned then return end
+local function HideRowPlate(state)
+	if _G.NineSliceUtil and _G.NineSliceUtil.HideLayout then
+		_G.NineSliceUtil.HideLayout(state)
+	end
+
+	state:SetAlpha(0)
+end
+
+local function ColorSourceIcon(icon, _, r, g, b)
+	icon:SetVertexColor(r, g, b)
+end
+
+local function SkinSourceIndicator(indicator)
+	if not indicator then return end
+
+	for _, texture in ipairs({ indicator.Icon, indicator.IconHighlight }) do
+		texture:SetTexture(E.Media.Textures.Help)
+		texture:ClearAllPoints()
+		texture:Point('CENTER')
+		texture:Size(16)
+	end
+
+	ColorSourceIcon(indicator.Icon, nil, unpack(E.media.rgbvaluecolor))
+	E.valueColorUpdateFuncs[indicator.Icon] = ColorSourceIcon
+end
+
+local MISSING_DIM = .65
+
+local function IsRowCollected(row)
+	local collection = _G.C_CustomizationsCollection
+	local id = row.GetID and row:GetID()
+	local count = collection and collection.GetNumCustomizations and collection.GetNumCustomizations()
+
+	if not count or not id or id < 1 or id > count then return end
+
+	return collection.IsCustomizationCollected(id) == true
+end
+
+local function ApplyRowState(row, available)
+	if not row.elvCollection then return end
+
+	if available == nil then
+		available = IsRowCollected(row)
+	end
+
+	if available == nil then return end
+
+	local color = available and 1 or MISSING_DIM
+
+	row.Icon:SetDesaturated(not available)
+	row.Icon:SetVertexColor(color, color, color)
+
+	row.Name:SetAlpha(1)
+	row.Name:SetTextColor(color, color, color, 1)
+
+	row.Amount:SetAlpha(1)
+	row.Amount:SetTextColor(color, color, color, 1)
+end
+
+local function RaiseRowText(row)
+	if row.elvTextHolder then return end
+
+	local holder = CreateFrame('Frame', nil, row)
+	holder:SetAllPoints(row)
+	holder:SetFrameLevel(row:GetFrameLevel() + 30)
+	row.elvTextHolder = holder
+
+	row.Name:SetParent(holder)
+	row.Amount:SetParent(holder)
+end
+
+local function SkinItemRow(row, collection)
+	if not row then return end
+
+	row.elvCollection = collection
+
+	if collection and not row.elvStateHooked then
+		row.elvStateHooked = true
+
+		hooksecurefunc(row, 'SetAvailable', ApplyRowState)
+	end
+
+	if row.elvRowSkinned then return end
 	row.elvRowSkinned = true
 
 	row.BackgroundLeft:SetAlpha(0)
@@ -94,8 +175,12 @@ local function SkinItemRow(row)
 	row.backdrop:Point('BOTTOMRIGHT', -2, 2)
 
 	for _, state in ipairs({ row.NineSliceHighlight, row.NineSliceSelection, row.NineSliceActive }) do
-		state:SetAlpha(0)
-		state:HookScript('OnShow', RowStateChanged)
+		HideRowPlate(state)
+		state:EnableMouse(false)
+		state:HookScript('OnShow', function(self)
+			HideRowPlate(self)
+			RowStateChanged(self)
+		end)
 		state:HookScript('OnHide', RowStateChanged)
 	end
 
@@ -106,7 +191,10 @@ local function SkinItemRow(row)
 		row.Icon:SetParent(row.Icon.backdrop)
 	end
 
+	SkinSourceIndicator(row.SourceIndicator)
+
 	S:ApplyElvUIFont(row)
+	RaiseRowText(row)
 end
 
 local function SkinModelRow(row)
@@ -142,11 +230,14 @@ local function SkinSubCategoryButtons(frame)
 end
 
 local function SkinItemRows(frame)
-	local buttons = frame.RightPanel.ItemList.Scroll.buttons
+	local buttons = frame and frame.RightPanel.ItemList.Scroll.buttons
 	if not buttons then return end
 
+	local collection = frame == _G.CustomizationsCollectionFrame
+
 	for _, row in ipairs(buttons) do
-		SkinItemRow(row)
+		SkinItemRow(row, collection)
+		ApplyRowState(row)
 	end
 end
 

@@ -36,6 +36,7 @@ local SendAddonMessage = SendAddonMessage
 --Modules
 local ActionBars = E:GetModule('ActionBars')
 local AFK = E:GetModule('AFK')
+local Blizzard = E:GetModule('Blizzard')
 local Auras = E:GetModule('Auras')
 local Bags = E:GetModule('Bags')
 local Chat = E:GetModule('Chat')
@@ -71,6 +72,47 @@ E.NewSign = [[|TInterface\OptionsFrame\UI-OptionsFrame-NewFeatureIcon:14:14|t]]
 E.TexturePath = [[Interface\AddOns\ElvUI\Core\Media\Textures\]] -- for plugins?
 E.ClearTexture = '' -- used to clear: Set (Normal, Disabled, Checked, Pushed, Highlight) Texture
 E.UserList = {}
+
+E.DrawLayers = { 'BACKGROUND', 'BORDER', 'ARTWORK', 'OVERLAY', 'HIGHLIGHT' }
+E.DrawLayerLevel = { BACKGROUND = -2, BORDER = -1, ARTWORK = 0, OVERLAY = 1, HIGHLIGHT = 2 }
+
+function E:GetDrawLayerLevel(layer)
+	return E.DrawLayerLevel[layer] or E.DrawLayerLevel.OVERLAY
+end
+
+E.RaidIconStyles = {
+	elvui = { title = 'ElvUI', texture = E.TexturePath..'RaidIcons' },
+	flat = { title = 'Flat', texture = E.TexturePath..'RaidIconsFlat' },
+	blizzard = { title = 'Blizzard', texture = [[Interface\TargetingFrame\UI-RaidTargetingIcons]] },
+}
+
+function E:SetRaidIconTexture(texture, index)
+	local style = E.RaidIconStyles[E.db.general.raidIconStyle] or E.RaidIconStyles.blizzard
+
+	texture:SetTexture(style.texture)
+	SetRaidTargetIconTexture(texture, index)
+end
+
+function E:GetRaidIconStyleValues()
+	local values = {}
+
+	for key, style in pairs(E.RaidIconStyles) do
+		local preview = ''
+		for i = 0, 7 do
+			local left, top = (i % 4) * 64, math.floor(i / 4) * 64
+			preview = preview..format('|T%s:14:14:0:0:256:256:%d:%d:%d:%d|t', style.texture, left, left + 64, top, top + 64)
+		end
+
+		values[key] = preview..' '..style.title
+	end
+
+	return values
+end
+
+function E:UpdateRaidIcons()
+	if NamePlates.Initialized then NamePlates:ForEachVisiblePlate('Update_RaidIcon') end
+	if UnitFrames.Initialized then UnitFrames:UpdateRaidIcons() end
+end
 
 -- oUF Defines
 E.oUF.Tags.Vars.E = E
@@ -829,11 +871,12 @@ end
 do
 	local AceComm = _G.LibStub('AceComm-3.0')
 	local SendMessageWaiting -- only allow 1 delay at a time regardless of eventing
-	local VERSION_PREFIX = 'ELVUI_VERSIONCHK9'
+	local VERSION_PREFIX = 'ELVUI_RB_VER9'
 	function E:SendVersionCheck()
-		if IsInRaid() then
-			local _, instanceType = IsInInstance()
-			SendAddonMessage(VERSION_PREFIX, E.version, (instanceType == 'pvp' and 'BATTLEGROUND') or 'RAID')
+		if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+			SendAddonMessage(VERSION_PREFIX, E.version, 'INSTANCE_CHAT')
+		elseif IsInRaid() then
+			SendAddonMessage(VERSION_PREFIX, E.version, 'RAID')
 		elseif IsInGroup() then
 			SendAddonMessage(VERSION_PREFIX, E.version, 'PARTY')
 		elseif IsInGuild() then
@@ -853,10 +896,10 @@ do
 		E.UserList[E:StripMyRealm(sender)] = msg
 
 		if msg and (msg > ver) and not E.recievedOutOfDateMessage then -- you're outdated D:
-			E:Print(L["ElvUI is out of date. You can download the newest version from https://github.com/Accidev-Addons/ElvUI-for-Sirus."])
+			E:Print(L["ElvUI is out of date. You can download the newest version from https://github.com/accidev/ElvUI-Sirus-Reborn."])
 
 			if msg and ((msg - ver) >= 0.05) and not inCombat then
-				E.PopupDialogs.ELVUI_UPDATE_AVAILABLE.text = L["ElvUI is five or more revisions out of date. You can download the newest version from https://github.com/Accidev-Addons/ElvUI-for-Sirus."]..format('|n|nSender %s : Version %s', sender, E:FormatVersion(msg))
+				E.PopupDialogs.ELVUI_UPDATE_AVAILABLE.text = L["ElvUI is five or more revisions out of date. You can download the newest version from https://github.com/accidev/ElvUI-Sirus-Reborn."]..format('|n|nSender %s : Version %s', sender, E:FormatVersion(msg))
 
 				E:StaticPopup_Show('ELVUI_UPDATE_AVAILABLE')
 			end
@@ -865,6 +908,7 @@ do
 		end
 	end
 
+	if _G.RegisterAddonMessagePrefix then _G.RegisterAddonMessagePrefix(VERSION_PREFIX) end
 	AceComm.RegisterComm(E, VERSION_PREFIX, VersionCheckRecieved)
 
 	local SendRecieveGroupSize = 0
@@ -1366,7 +1410,11 @@ end
 
 function E:UpdateChat(skipCallback)
 	Chat:SetupChat()
+	Chat:UpdateSettings()
+	Chat:UpdateChatKeywords()
+	Chat:ToggleCopyChatButtons()
 	Chat:UpdateEditboxAnchors()
+	Chat:UpdateDPSLinks()
 
 	if not skipCallback then
 		E.callbacks:Fire('StaggeredUpdate')
@@ -1409,6 +1457,9 @@ end
 
 function E:UpdateMisc(skipCallback)
 	AFK:Toggle()
+	Blizzard:QuestLevelToggle()
+	if Blizzard.UpdateMythicPlus then Blizzard:UpdateMythicPlus() end
+	Blizzard:UndressButtonToggle()
 	TotemTracker:PositionAndSize()
 
 	if ActionBars:TotemBarEnabled() then

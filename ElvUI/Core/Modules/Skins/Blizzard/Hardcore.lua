@@ -7,10 +7,10 @@ local function LoadSkin()
 	local HardcoreFrame = HardcoreFrame
 	S:HandleSirusFrame(HardcoreFrame)
 
-	S:HandleButton(HardcoreFrame.SuggestTab, true)
-	S:HandleButton(HardcoreFrame.ChallengeListTab, true)
-	S:HandleButton(HardcoreFrame.ParticipantsTab, true)
-	S:HandleButton(HardcoreFrame.LadderTab, true)
+	for _, tab in ipairs({ HardcoreFrame.SuggestTab, HardcoreFrame.ChallengeListTab, HardcoreFrame.ParticipantsTab, HardcoreFrame.LadderTab }) do
+		S:HandleButton(tab, true)
+		S:HandleSelectedTexture(tab.selectedGlow)
+	end
 
 	S:HandleButton(HardcoreFrame.SuggestFrame.Suggestion2.CenterDisplay.Button)
 	S:HandleButton(HardcoreFrame.SuggestFrame.Suggestion3.CenterDisplay.Button)
@@ -103,7 +103,7 @@ local function LoadSkin()
 					iconBackdrop:SetTemplate("Default", true)
 					iconBackdrop:SetFrameLevel(button:GetFrameLevel() + 2)
 					button.Icon:SetParent(iconBackdrop)
-					button.Icon:SetAllPoints(iconBackdrop)
+					button.Icon:SetInside(iconBackdrop)
 				end
 
 				if button.Name then
@@ -134,6 +134,7 @@ local function LoadSkin()
 						local tab = info.RightFrame["TabButton"..i]
 						if tab and not tab.isSkinned then
 							tab:StripTextures()
+							S:HandleSelectedTexture(tab.SelectedGlow)
 							tab:SetTemplate("Default", true)
 							tab:StyleButton(nil, true)
 							if tab.Text then

@@ -8,14 +8,19 @@ local LIS = E.Libs.ItemSearch
 
 local _G = _G
 local gsub = string.gsub
-local tinsert, tremove, wipe = tinsert, tremove, wipe
+local tinsert, wipe = tinsert, wipe
 local type, pairs, ipairs, unpack, select = type, pairs, ipairs, unpack, select
 local ceil, next, max, floor, format, strsub = ceil, next, max, floor, format, strsub
 local pcall = pcall
 
 local CreateFrame = CreateFrame
 local CursorHasItem = CursorHasItem
+local DeleteCursorItem, GetCursorInfo = DeleteCursorItem, GetCursorInfo
+local GetContainerItemGUID = _G.GetContainerItemGUID or (C_Item and C_Item.GetContainerItemGUID)
 local GetContainerItemID = GetContainerItemID
+local IsItemLockedByGUID = _G.IsItemLockedByGUID
+local GetItemInfoInstant = GetItemInfoInstant
+local UnitGUID = UnitGUID
 local IsModifiedClick = IsModifiedClick
 local IsReagentItem = IsReagentItem
 local SpellIsTargeting = SpellIsTargeting
@@ -45,6 +50,7 @@ local BreakUpLargeNumbers = BreakUpLargeNumbers
 
 local GetCurrentGuildBankTab = GetCurrentGuildBankTab
 local GetGuildBankItemLink = GetGuildBankItemLink
+local GetGuildBankItemInfo = GetGuildBankItemInfo
 local GetGuildBankTabInfo = GetGuildBankTabInfo
 
 local IsBagOpen = IsBagOpen
@@ -80,6 +86,8 @@ local ITEM_BIND_ON_PICKUP = ITEM_BIND_ON_PICKUP
 local BANK, REAGENT_BANK, REAGENTBANK_DEPOSIT = BANK, REAGENT_BANK, REAGENTBANK_DEPOSIT
 local ITEM_BIND_ON_EQUIP = ITEM_BIND_ON_EQUIP
 local ITEM_BIND_ON_USE = ITEM_BIND_ON_USE
+local ITEM_SPELL_KNOWN = ITEM_SPELL_KNOWN
+local LE_ITEM_CLASS_RECIPE = LE_ITEM_CLASS_RECIPE
 local NUM_BANKGENERIC_SLOTS = NUM_BANKGENERIC_SLOTS
 local MAX_WATCHED_TOKENS = MAX_WATCHED_TOKENS
 local NUM_BAG_FRAMES = NUM_BAG_FRAMES
@@ -95,22 +103,12 @@ local DEFAULT_ICON = [[Interface\PaperDoll\UI-PaperDoll-Slot-Bag]]
 local READY_TEX = [[Interface\RaidFrame\ReadyCheck-Ready]]
 local NOT_READY_TEX = [[Interface\RaidFrame\ReadyCheck-NotReady]]
 
-local honorID, arenaID = 43308, 43307 -- itemid for Honor and Arena points
-local honorTex = [[Interface\TargetingFrame\UI-PVP-]]..E.myfaction
-local arenaTex = [[Interface\PVPFrame\PVP-ArenaPoints-Icon]]
-
 do
 	local GetContainerItemInfo = GetContainerItemInfo
 	local GetContainerItemQuestInfo = GetContainerItemQuestInfo
-	local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
 
 	function B:GetBackpackCurrencyInfo(index)
-		local info = {}
-
-		info.name, info.quantity, info.currencyTypesID, info.iconFileID, info.itemID = GetBackpackCurrencyInfo(index)
-		info.iconFileID = (info.itemID == honorID and honorTex) or (info.itemID == arenaID and arenaTex) or info.iconFileID
-
-		return info
+		return E:GetBackpackCurrencyInfo(index)
 	end
 
 	function B:GetContainerItemInfo(containerIndex, slotIndex)
@@ -118,7 +116,7 @@ do
 
 		info.iconFileID, info.stackCount, info.isLocked, _, _, _, info.hyperlink = GetContainerItemInfo(containerIndex, slotIndex)
 		info.itemID = B:GetItemID(containerIndex, slotIndex)
-		if info.itemID then
+		if info.itemID and info.hyperlink then
 			info.name, _, info.quality, info.itemLevel, _, _, _, _, info.itemEquipLoc, _, info.itemPrice, _, info.itemClassID, info.itemSubClassID = C_Item_GetItemInfo(info.hyperlink)
 			info.hasNoValue = (info.itemPrice and info.itemPrice == 0)
 		end
@@ -212,7 +210,7 @@ function B:SetSlotSearch(button, bagID, slotID)
 	end
 
 	if match then
-		SetItemButtonDesaturated(button, button.locked or button.junkDesaturate)
+		SetItemButtonDesaturated(button, button.locked or button.junkDesaturate or button.knownRecipeDesaturated)
 	else
 		SetItemButtonDesaturated(button, 1)
 	end
@@ -242,34 +240,29 @@ function B:SetItemSearch(query)
 	B:SetGuildBankSearch(query)
 end
 
+function B:SetGuildBankSlotSearch(button, link, query, locked)
+	local matches = not query
+	if query then
+		local ok, result = pcall(LIS.Matches, LIS, link, query)
+		matches = ok and result
+	end
+	SetItemButtonDesaturated(button, not matches or locked or button.knownRecipeDesaturated or false)
+	button:SetAlpha(matches and 1 or 0.5)
+end
+
 function B:SetGuildBankSearch(query)
-	if _G.GuildBankFrame and _G.GuildBankFrame:IsShown() then
-		local tab = GetCurrentGuildBankTab()
-		local _, _, isViewable = GetGuildBankTabInfo(tab)
+	local frame = _G.GuildBankFrame
+	if not frame or not frame:IsShown() then return end
+	local tab = GetCurrentGuildBankTab()
+	local _, _, isViewable = GetGuildBankTabInfo(tab)
+	if not isViewable then return end
 
-		if isViewable then
-			local empty = (gsub(query, '%s+', '')) == ''
-
-			for slotID = 1, MAX_GUILDBANK_SLOTS_PER_TAB do
-				local link = GetGuildBankItemLink(tab, slotID)
-				--A column goes from 1-14, e.g. GuildBankColumn1Button14 (slotID 14) or GuildBankColumn2Button3 (slotID 17)
-				local col = ceil(slotID / 14)
-				local btn = (slotID % 14)
-				if col == 0 then col = 1 end
-				if btn == 0 then btn = 14 end
-
-				local button = _G['GuildBankColumn'..col..'Button'..btn]
-				local success, result = pcall(LIS.Matches, LIS, link, query)
-
-				if empty or (success and result) then
-					SetItemButtonDesaturated(button, button.locked or button.junkDesaturate)
-					button:SetAlpha(1)
-				else
-					SetItemButtonDesaturated(button, 1)
-					button:SetAlpha(0.5)
-				end
-			end
-		end
+	query = query and gsub(query, '%s+', '') ~= '' and query or nil
+	for slot = 1, MAX_GUILDBANK_SLOTS_PER_TAB do
+		local button = _G['GuildBankColumn'..ceil(slot / 14)..'Button'..((slot - 1) % 14 + 1)]
+		local link = query and GetGuildBankItemLink(tab, slot)
+		local _, _, locked = GetGuildBankItemInfo(tab, slot)
+		B:SetGuildBankSlotSearch(button, link, query, locked)
 	end
 end
 
@@ -379,6 +372,14 @@ function B:SearchClear()
 	B:SetItemSearch('')
 end
 
+local function UpdateCountPosition(slot)
+	local mark = slot.knownRecipeMark
+	local shift = mark and mark:IsShown() and B.db.countPosition == 'BOTTOMRIGHT' and mark:GetWidth() or 0
+
+	slot.Count:ClearAllPoints()
+	slot.Count:Point(B.db.countPosition, B.db.countxOffset - shift, B.db.countyOffset)
+end
+
 function B:UpdateItemDisplay()
 	if not E.private.bags.enable then return end
 
@@ -404,8 +405,7 @@ function B:UpdateItemDisplay()
 
 				slot.bindType:FontTemplate(LSM:Fetch('font', B.db.itemLevelFont), B.db.itemLevelFontSize, B.db.itemLevelFontOutline)
 
-				slot.Count:ClearAllPoints()
-				slot.Count:Point(B.db.countPosition, B.db.countxOffset, B.db.countyOffset)
+				UpdateCountPosition(slot)
 				slot.Count:FontTemplate(LSM:Fetch('font', B.db.countFont), B.db.countFontSize, B.db.countFontOutline)
 			end
 		end
@@ -570,6 +570,129 @@ function B:GetItemQuestInfo(itemLink, classID)
 	end
 end
 
+B.KnownRecipeCache = {}
+local pendingRecipes = {}
+
+function B:IsKnownRecipe(itemLink, itemID)
+	if not itemLink then return end
+	itemID = itemID or GetItemInfoInstant(itemLink)
+	if not itemID then return end
+
+	local known = B.KnownRecipeCache[itemID]
+	if known ~= nil then return known end
+
+	if not C_Item.IsItemDataCachedByID(itemID) then
+		if not pendingRecipes[itemID] then
+			pendingRecipes[itemID] = true
+			C_Item.RequestLoadItemDataByID(itemID)
+		end
+		return
+	end
+
+	local info = E.ScanTooltip:GetHyperlinkInfo(itemLink)
+	local lines = info and info.lines
+	if lines and lines[1] and lines[1].leftText and lines[1].leftText ~= _G.RETRIEVING_ITEM_INFO then
+		for _, line in ipairs(lines) do
+			if line.leftText == ITEM_SPELL_KNOWN then
+				known = true
+				break
+			end
+		end
+		-- An empty or title-only tooltip can still be waiting for item data.
+		if known == nil and lines[2] then known = false end
+		B.KnownRecipeCache[itemID] = known
+	end
+
+	E.ScanTooltip:Hide()
+	return known
+end
+
+function B:IsKnownRecipeLink(link)
+	if not link then return end
+	local itemID, _, _, _, _, classID = GetItemInfoInstant(link)
+	return classID == LE_ITEM_CLASS_RECIPE and B:IsKnownRecipe(link, itemID)
+end
+
+function B:SetKnownRecipeMark(button, anchor, shown)
+	local mark = button.knownRecipeMark
+	if not mark then
+		if not shown then return end
+
+		mark = button:CreateTexture(nil, 'OVERLAY')
+		mark:SetTexture(READY_TEX)
+		mark:SetVertexColor(0.2, 1, 0.2)
+		mark:Size(24)
+		mark:Point('BOTTOMRIGHT', anchor)
+
+		button.knownRecipeMark = mark
+	end
+
+	mark:SetShown(shown)
+end
+
+local function UpdateRecipeSlot(slot, classID)
+	local known
+	if slot.itemLink and (B.db.knownRecipeDesaturate or B.db.knownRecipeMark) then
+		if classID == LE_ITEM_CLASS_RECIPE then
+			known = B:IsKnownRecipe(slot.itemLink, slot.itemID)
+		elseif not classID then
+			known = B:IsKnownRecipeLink(slot.itemLink)
+		end
+	end
+
+	slot.knownRecipe = known
+	slot.knownRecipeDesaturated = known and B.db.knownRecipeDesaturate
+	SetItemButtonDesaturated(slot, slot.locked or slot.junkDesaturate or slot.knownRecipeDesaturated or slot.searchOverlay:IsShown())
+	if known or slot.knownRecipeMark then
+		B:SetKnownRecipeMark(slot, slot.icon, known and B.db.knownRecipeMark)
+		UpdateCountPosition(slot)
+	end
+end
+
+local function RefreshRecipeSlots(frame)
+	frame.recipesDirty = nil
+	for _, bag in next, frame.Bags do
+		for _, slot in ipairs(bag) do
+			if slot.itemLink and (slot.itemClassID == LE_ITEM_CLASS_RECIPE or not slot.itemClassID) then
+				UpdateRecipeSlot(slot, slot.itemClassID)
+			end
+		end
+	end
+end
+
+local refreshPending
+function B:RefreshKnownRecipes()
+	refreshPending = nil
+	for _, frame in ipairs(B.BagFrames) do
+		if frame:IsShown() then
+			RefreshRecipeSlots(frame)
+		else
+			frame.recipesDirty = true
+		end
+	end
+	if _G.MerchantFrame:IsShown() then B:UpdateMerchantKnownRecipes() end
+	if _G.GuildBankFrame and _G.GuildBankFrame:IsShown() then E:GetModule('Blizzard'):GuildBank_Update() end
+end
+
+local function RefreshRecipesNextFrame()
+	if refreshPending then B:RefreshKnownRecipes() end
+end
+
+function B:RecipeDataChanged(event, itemID, success)
+	if event == 'ITEM_DATA_LOAD_RESULT' then
+		if not pendingRecipes[itemID] then return end
+		pendingRecipes[itemID] = nil
+		if not success then return end
+	else
+		wipe(B.KnownRecipeCache)
+	end
+
+	if not refreshPending and (B.db.knownRecipeMark or B.db.knownRecipeDesaturate) then
+		refreshPending = true
+		RunNextFrame(RefreshRecipesNextFrame)
+	end
+end
+
 function B:UpdateItemLevel(slot)
 	if slot.itemLink and B.db.itemLevel then
 		local canShowItemLevel = B:IsItemEligibleForItemLevelDisplay(slot.itemClassID, slot.itemSubClassID, slot.itemEquipLoc, slot.rarity)
@@ -596,7 +719,7 @@ function B:UpdateSlot(frame, bagID, slotID)
 
 	SetItemButtonTexture(slot, info.iconFileID)
 	SetItemButtonCount(slot, info.stackCount)
-	SetItemButtonDesaturated(slot, slot.locked or slot.junkDesaturate)
+	UpdateRecipeSlot(slot, info.itemClassID)
 
 	slot.Count:SetTextColor(B.db.countFontColor.r, B.db.countFontColor.g, B.db.countFontColor.b)
 	slot.itemLevel:SetText('')
@@ -1234,6 +1357,11 @@ function B:Container_OnEvent(event, ...)
 		local id = ...
 		if not self.Bags[id] then return end
 
+		if not self.isBank and not self:IsShown() then
+			self.staleBags[id] = self.Bags[id]
+			return
+		end
+
 		B:UpdateContainerIcons()
 		B:SetBagAssignments(self.ContainerHolderByBagID[id])
 		B:UpdateBagSlots(self, id)
@@ -1339,24 +1467,52 @@ B.ExcludeGrays = {
 	[28664] = "Nitrin's Instructions",
 }
 
-function B:GetGrays(vendor)
+local function IsVendorGray(info)
+	return info.itemID and not B.ExcludeGrays[info.itemID] and info.quality == 0
+		and info.itemClassID and info.itemClassID ~= 12 and not info.hasNoValue
+		and info.itemPrice and info.itemPrice > 0
+end
+
+local function ReadGray(bag, slot, info)
+	if not info.hyperlink or info.isLocked or not IsVendorGray(info) then return end
+	local guid = GetContainerItemGUID and GetContainerItemGUID(bag, slot)
+	if not guid or guid == '' or guid == 0 or not IsItemLockedByGUID or IsItemLockedByGUID(guid) then return end
+	if not info.stackCount or info.stackCount < 1 then return end
+
+	return {
+		bag = bag, slot = slot, guid = guid, id = info.itemID, link = info.hyperlink,
+		count = info.stackCount, price = info.itemPrice * info.stackCount,
+	}
+end
+
+local function SameGray(item, current)
+	return current and item.bag == current.bag and item.slot == current.slot and item.guid == current.guid
+		and item.id == current.id and item.link == current.link and item.count == current.count and item.price == current.price
+end
+
+local function GrayStillMatches(item)
+	return SameGray(item, ReadGray(item.bag, item.slot, B:GetContainerItemInfo(item.bag, item.slot)))
+end
+
+-- The confirmation owns its snapshot. Never borrow or rebuild the vendor queue.
+local function CollectGrays(items, deleting)
 	local value = 0
-
-	for _, bagID in next, (B.BagFrame and B.BagFrame.BagIDs) or bagIDs do
-		if bagID ~= KEYRING_CONTAINER then
-			for slotID = 1, B:GetContainerNumSlots(bagID) do
-				local info = B:GetContainerItemInfo(bagID, slotID)
-				local itemLink = info.hyperlink
-				if itemLink and not info.hasNoValue and not B.ExcludeGrays[info.itemID] then
-					if info.quality == 0 and info.itemClassID ~= 12 then
-						local stackCount = info.stackCount or 1
-						local stackPrice = (info.itemPrice or 0) * stackCount
-
-						if vendor then
-							tinsert(B.SellFrame.Info.itemList, {bagID, slotID, itemLink, stackCount, stackPrice})
-						elseif stackPrice > 0 then
-							value = value + stackPrice
-						end
+	for _, bag in ipairs((B.BagFrame and B.BagFrame.BagIDs) or bagIDs) do
+		if bag ~= KEYRING_CONTAINER then
+			for slot = 1, B:GetContainerNumSlots(bag) do
+				local info = B:GetContainerItemInfo(bag, slot)
+				if deleting and (info.itemID or info.iconFileID or info.hyperlink)
+					and (not info.itemID or not info.hyperlink or not info.quality
+						or (info.quality == 0 and (not info.itemClassID or not info.itemPrice))) then
+					return -- an occupied slot has incomplete item data
+				end
+				if IsVendorGray(info) then
+					local item = ReadGray(bag, slot, info)
+					if item then
+						if items then tinsert(items, item) end
+						value = value + item.price
+					elseif deleting then
+						return -- unavailable identity or a locked gray
 					end
 				end
 			end
@@ -1367,49 +1523,155 @@ function B:GetGrays(vendor)
 end
 
 function B:GetGraysValue()
-	return B:GetGrays()
+	return CollectGrays()
 end
 
-function B:VendorGrays(delete)
-	if B.SellFrame:IsShown() then return end
+local function CanDeleteGrays()
+	return B.SellFrame and not B.SellFrame:IsShown() and not B.vendorTimer and #B.SellFrame.Info.itemList == 0
+		and not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) and not GetCursorInfo() and not CursorHasItem()
+end
 
-	if not delete and (not _G.MerchantFrame or not _G.MerchantFrame:IsShown()) then
-		E:Print(L["You must be at a vendor."])
+function B:DeleteGrays(snapshot)
+	if not snapshot or not snapshot.items or #snapshot.items == 0 or not CanDeleteGrays() then return end
+
+	local current = {}
+	local value = CollectGrays(current, true)
+	if not value or value ~= snapshot.value or #current ~= #snapshot.items then return end
+	for i, item in ipairs(snapshot.items) do
+		if not SameGray(item, current[i]) then return end
+	end
+
+	for _, item in ipairs(snapshot.items) do
+		if not CanDeleteGrays() or not GrayStillMatches(item) then return end
+		PickupContainerItem(item.bag, item.slot)
+		-- GetCursorInfoEx is private in Reborn. Check the public cursor data
+		-- and the GUID of the slot holding the picked-up stack.
+		local kind, id, link = GetCursorInfo()
+		if kind ~= 'item' or id ~= item.id or link ~= item.link or GetContainerItemGUID(item.bag, item.slot) ~= item.guid then return end
+		DeleteCursorItem()
+		if GetCursorInfo() or CursorHasItem() then return end
+	end
+
+	return true
+end
+
+local function HasVendorGraysButton()
+	local button = B.BagFrame and B.BagFrame.vendorGraysButton
+	if button and button:IsShown() then return true end
+
+	local addon = E.Libs.AceAddon:GetAddon('AdiBags', true)
+	local backpack = addon and addon:IsEnabled() and addon:GetModule('Backpack', true)
+	local frame = backpack and backpack:IsEnabled() and backpack.frame
+	return frame and frame.vendorGraysButton and frame.vendorGraysButton:IsShown()
+end
+
+local function BlockConcurrentSale()
+	local button = _G.MerchantSellAllJunkButton
+	if button and (B.vendorTimer or B.SellFrame:IsShown()) then
+		button:Disable()
+	end
+end
+
+local function RefreshJunkButton()
+	local button = _G.MerchantSellAllJunkButton
+	if button and button:IsShown() and _G.MerchantFrame:IsShown() then
+		_G.MerchantFrame.update = true
+	end
+end
+
+local function SetupJunkButton()
+	local button = _G.MerchantSellAllJunkButton
+	if not button then return end
+
+	hooksecurefunc(button, 'SetShown', function(self, shown)
+		if shown and HasVendorGraysButton() then self:Hide() end
+	end)
+	hooksecurefunc(button, 'SetEnabled', BlockConcurrentSale)
+	B:RegisterMessage('AdiBags_BagFrameCreated', function()
+		if button:IsVisible() and HasVendorGraysButton() then
+			button:Hide()
+			_G.MerchantFrame_UpdateRepairButtons()
+		end
+	end)
+end
+
+local function CancelVendorTimer()
+	if B.vendorTimer then
+		B:CancelTimer(B.vendorTimer)
+		B.vendorTimer = nil
+	end
+end
+
+local function IsCurrentMerchant(merchant)
+	local frame = _G.MerchantFrame
+	return merchant and frame and frame:IsShown() and frame.selectedTab == 1 and UnitGUID('npc') == merchant
+end
+
+function B:ScheduleVendorGrays()
+	if not B.SellFrame or B.vendorTimer or B.SellFrame:IsShown() then return end
+
+	local merchant = UnitGUID('npc')
+	if not merchant then return end
+
+	B.vendorTimer = B:ScheduleTimer(function()
+		B.vendorTimer = nil
+		if IsCurrentMerchant(merchant) and B.db.vendorGrays.enable then
+			B:VendorGrays()
+		end
+		if not B.SellFrame:IsShown() then RefreshJunkButton() end
+	end, 0.5)
+	BlockConcurrentSale()
+end
+
+function B:VendorGrays(manual)
+	if B.SellFrame:IsShown() or GetCursorInfo() or CursorHasItem() then return end
+
+	local merchant = UnitGUID('npc')
+	if not IsCurrentMerchant(merchant) then
+		if not _G.MerchantFrame or not _G.MerchantFrame:IsShown() then E:Print(L["You must be at a vendor."]) end
 		return
 	end
 
-	-- our sell grays
-	B:GetGrays(true)
+	local sale = B.SellFrame.Info
+	wipe(sale.itemList)
+	CollectGrays(sale.itemList)
+	if #sale.itemList == 0 then
+		if manual then E:Print(L["No gray items to sell."]) end
+		return
+	end
 
-	local numItems = #B.SellFrame.Info.itemList
-	if numItems < 1 then return end
-
-	-- Resetting stuff
-	B.SellFrame.Info.delete = delete or false
-	B.SellFrame.Info.ProgressTimer = 0
-	B.SellFrame.Info.SellInterval = 0.2
-	B.SellFrame.Info.ProgressMax = numItems
-	B.SellFrame.Info.goldGained = 0
-	B.SellFrame.Info.itemsSold = 0
+	sale.ProgressTimer = 0
+	sale.SellInterval = B.db.vendorGrays.interval
+	sale.merchant = merchant
+	sale.ProgressMax = #sale.itemList
+	sale.goldGained = 0
+	sale.itemsSold = 0
+	sale.nextIndex = 1
+	sale.pending = nil
 
 	B.SellFrame.statusbar:SetValue(0)
-	B.SellFrame.statusbar:SetMinMaxValues(0, B.SellFrame.Info.ProgressMax)
-	B.SellFrame.statusbar.ValueText:SetText('0 / '..B.SellFrame.Info.ProgressMax)
+	B.SellFrame.statusbar:SetMinMaxValues(0, sale.ProgressMax)
+	B.SellFrame.statusbar.ValueText:SetText('0 / '..sale.ProgressMax)
 
-	if not delete then -- Time to sell
-		B.SellFrame:Show()
-	end
+	CancelVendorTimer()
+	B.SellFrame:Show()
+	BlockConcurrentSale()
 end
 
 function B:VendorGrayCheck()
-	local value = B:GetGraysValue()
-	if value == 0 then
+	if _G.MerchantFrame:IsShown() then
+		B:VendorGrays(true)
+		return
+	end
+
+	local items = {}
+	local value = CanDeleteGrays() and CollectGrays(items, true)
+	if not value then
+		E:Print(L["Gray item deletion stopped. Check your bags and cursor, then try again."])
+	elseif value == 0 then
 		E:Print(L["No gray items to sell."])
-	elseif not _G.MerchantFrame:IsShown() then
-		E.PopupDialogs.DELETE_GRAYS.Money = value
-		E:StaticPopup_Show('DELETE_GRAYS')
 	else
-		B:VendorGrays()
+		E:StaticPopup_Show('DELETE_GRAYS', nil, nil, { items = items, value = value })
 	end
 end
 
@@ -1498,7 +1760,7 @@ end
 function B:ConstructContainerHolder(f, bagID, isBank, name, index)
 	local bagNum = isBank and (bagID == BANK_CONTAINER and 0 or (bagID - bankOffset)) or (bagID - 1)
 	local holderName = bagID == BACKPACK_CONTAINER and 'ElvUIMainBagBackpack' or bagID == KEYRING_CONTAINER and 'ElvUIKeyRing' or B:ConstructContainerName(isBank, bagNum)
-	local inherit = isBank and 'BankItemButtonBagTemplate' or (bagID == BACKPACK_CONTAINER or bagID == KEYRING_CONTAINER) and 'ItemButtonTemplate' or 'BagSlotButtonTemplate'
+	local inherit = isBank and 'BankItemButtonBagTemplate' or 'ItemButtonTemplate'
 
 	local holder = CreateFrame('CheckButton', holderName, f.ContainerHolder, inherit)
 	f.ContainerHolderByBagID[bagID] = holder
@@ -1934,7 +2196,7 @@ function B:ConstructContainerFrame(name, isBank)
 	f.topOffset = TOP_OFFSET
 	f.bottomOffset = BOTTOM_OFFSET
 	f.BagIDs = (isBank and bankIDs) or bagIDs
-	f.staleBags = {} -- used to keep track of bank items that need update on next open
+	f.staleBags = {} -- bags to refresh on next open
 	f.Bags = {}
 
 	local mover = (isBank and _G.ElvUIBankMover) or _G.ElvUIBagMover
@@ -2222,8 +2484,7 @@ function B:ConstructContainerButton(f, bagID, slotID)
 	end
 
 	slot.Count = _G[slotName..'Count']
-	slot.Count:ClearAllPoints()
-	slot.Count:Point(B.db.countPosition, B.db.countxOffset, B.db.countyOffset)
+	UpdateCountPosition(slot)
 	slot.Count:FontTemplate(LSM:Fetch('font', B.db.countFont), B.db.countFontSize, B.db.countFontOutline)
 
 	if not slot.questIcon then
@@ -2368,8 +2629,10 @@ end
 
 function B:SetBagsShown(show)
 	for bagID, holder in next, B.BagFrame.ContainerHolderByBagID do
-		B:SetBagShown(bagID, show)
-		B:SetBagShownTexture(holder.shownIcon, show)
+		if bagID ~= KEYRING_CONTAINER then
+			B:SetBagShown(bagID, show)
+			B:SetBagShownTexture(holder.shownIcon, show)
+		end
 	end
 end
 
@@ -2415,6 +2678,7 @@ function B:ToggleSortButtonState(isBank)
 end
 
 function B:Container_OnShow()
+	if self.recipesDirty then RefreshRecipeSlots(self) end
 	if not self.sortingSlots then
 		B:SetListeners(self)
 	end
@@ -2477,14 +2741,24 @@ function B:ClickSound()
 end
 
 function B:OpenBags()
-	if B.BagFrame:IsShown() then return end
+	local frame = B.BagFrame
+	if frame:IsShown() then return end
 
-	if B.BagFrame.firstOpen then
-		B:UpdateAllSlots(B.BagFrame, true)
-		B.BagFrame.firstOpen = nil
+	if frame.firstOpen or next(frame.staleBags) then
+		B:UpdateContainerIcons()
+		if frame.firstOpen then
+			B:UpdateAllSlots(frame, true)
+			frame.firstOpen = nil
+		else
+			for id in next, frame.staleBags do
+				B:SetBagAssignments(frame.ContainerHolderByBagID[id])
+				B:UpdateBagSlots(frame, id)
+			end
+		end
+		wipe(frame.staleBags)
 	end
 
-	B.BagFrame:Show()
+	frame:Show()
 
 	if B.BagBar then
 		B:BagBar_UpdateDesaturated()
@@ -2809,52 +3083,85 @@ function B:PostBagMove()
 	bagFrame:Point(self.POINT, self)
 end
 
-function B:MERCHANT_CLOSED()
+local function ConfirmSale(sale)
+	local item = sale.pending
+	if not item or GetContainerItemID(item.bag, item.slot) or GetContainerItemGUID(item.bag, item.slot)
+		or GetMoney() ~= sale.moneyBefore + item.price then return end
+
+	sale.pending = nil
+	sale.nextIndex = sale.nextIndex + 1
+	sale.goldGained = sale.goldGained + item.price
+	sale.itemsSold = sale.itemsSold + 1
+	if B.db.vendorGrays.details then
+		E:Print(format('%s|cFF00DDDDx%d|r %s', item.link, item.count, E:FormatMoney(item.price, B.db.moneyFormat, not B.db.moneyCoins)))
+	end
+	return true
+end
+
+local function FinishSale()
+	local sale = B.SellFrame.Info
 	B.SellFrame:Hide()
+	RefreshJunkButton()
+	wipe(sale.itemList)
 
-	wipe(B.SellFrame.Info.itemList)
+	if sale.goldGained > 0 then
+		E:Print((L["Vendored gray items for: %s"]):format(E:FormatMoney(sale.goldGained, B.db.moneyFormat, not B.db.moneyCoins)))
+	end
+	sale.merchant, sale.pending, sale.moneyBefore = nil, nil, nil
+	sale.ProgressTimer, sale.ProgressMax, sale.goldGained, sale.itemsSold = 0, 0, 0, 0
+end
 
-	B.SellFrame.Info.delete = false
-	B.SellFrame.Info.ProgressTimer = 0
-	B.SellFrame.Info.SellInterval = B.db.vendorGrays.interval
-	B.SellFrame.Info.ProgressMax = 0
-	B.SellFrame.Info.goldGained = 0
-	B.SellFrame.Info.itemsSold = 0
+function B:MERCHANT_CLOSED()
+	CancelVendorTimer()
+	local sale = B.SellFrame.Info
+	if sale.pending then ConfirmSale(sale) end
+	FinishSale()
 end
 
 function B:ProgressQuickVendor()
-	local item = B.SellFrame.Info.itemList[1]
-	if not item then return nil, true end -- No more to sell
+	local sale = B.SellFrame.Info
+	local item = sale.itemList[sale.nextIndex]
+	if not item or sale.pending then return end
 
-	local bagID, slotID, itemLink, stackCount, stackPrice = unpack(item)
-	if B.db.vendorGrays.details and itemLink then
-		E:Print(format('%s|cFF00DDDDx%d|r %s', itemLink, stackCount, E:FormatMoney(stackPrice, B.db.moneyFormat, not B.db.moneyCoins)))
+	if not GrayStillMatches(item) then
+		sale.nextIndex = sale.nextIndex + 1
+		return
 	end
 
-	UseContainerItem(bagID, slotID)
-	tremove(B.SellFrame.Info.itemList, 1)
-
-	return stackPrice
+	-- UseContainerItem has no success result. Wait for both the empty
+	-- source slot and the money before reporting it or attempting another.
+	sale.pending = item
+	sale.moneyBefore = GetMoney()
+	sale.waited = 0
+	UseContainerItem(item.bag, item.slot)
 end
 
 function B:VendorGrays_OnUpdate(elapsed)
-	B.SellFrame.Info.ProgressTimer = B.SellFrame.Info.ProgressTimer - elapsed
-	if B.SellFrame.Info.ProgressTimer > 0 then return end
-	B.SellFrame.Info.ProgressTimer = B.SellFrame.Info.SellInterval
-
-	local goldGained, lastItem = B:ProgressQuickVendor()
-	if goldGained then
-		B.SellFrame.Info.goldGained = B.SellFrame.Info.goldGained + goldGained
-		B.SellFrame.Info.itemsSold = B.SellFrame.Info.itemsSold + 1
-		B.SellFrame.statusbar:SetValue(B.SellFrame.Info.itemsSold)
-		B.SellFrame.statusbar.ValueText:SetText(B.SellFrame.Info.itemsSold..' / '..B.SellFrame.Info.ProgressMax)
-	elseif lastItem then
-		B.SellFrame:Hide()
-
-		if B.SellFrame.Info.goldGained > 0 then
-			E:Print((L["Vendored gray items for: %s"]):format(E:FormatMoney(B.SellFrame.Info.goldGained, B.db.moneyFormat, not B.db.moneyCoins)))
-		end
+	local sale = B.SellFrame.Info
+	if sale.pending then sale.waited = sale.waited + elapsed end
+	sale.ProgressTimer = sale.ProgressTimer - elapsed
+	if sale.ProgressTimer > 0 then return end
+	if not IsCurrentMerchant(sale.merchant) or GetCursorInfo() or CursorHasItem() then
+		B:MERCHANT_CLOSED()
+		return
 	end
+	if sale.pending and not ConfirmSale(sale) then
+		if sale.waited >= 3 then
+			FinishSale()
+		else
+			sale.ProgressTimer = .1
+		end
+		return
+	end
+
+	sale.ProgressTimer = sale.SellInterval
+	B:ProgressQuickVendor()
+	if not sale.merchant then return end
+
+	local processed = sale.nextIndex - 1
+	B.SellFrame.statusbar:SetValue(processed)
+	B.SellFrame.statusbar.ValueText:SetText(processed..' / '..sale.ProgressMax)
+	if processed == sale.ProgressMax then FinishSale() end
 end
 
 function B:CreateSellFrame()
@@ -2887,7 +3194,7 @@ function B:CreateSellFrame()
 	B.SellFrame.statusbar.ValueText:SetText('0 / 0 ( 0s )')
 
 	B.SellFrame.Info = {
-		delete = false,
+		nextIndex = 1,
 		ProgressTimer = 0,
 		SellInterval = B.db.vendorGrays.interval,
 		ProgressMax = 0,
@@ -3032,9 +3339,13 @@ function B:Initialize()
 
 	--Creating vendor grays frame
 	B:CreateSellFrame()
+	SetupJunkButton()
 	B:RegisterEvent('MERCHANT_CLOSED')
 
 	B.BagFrames = {}
+	B:RegisterEvent('SPELLS_CHANGED', 'RecipeDataChanged')
+	B:RegisterEvent('SKILL_LINES_CHANGED', 'RecipeDataChanged')
+	B:RegisterEvent('ITEM_DATA_LOAD_RESULT', 'RecipeDataChanged')
 
 	--Bag Mover (We want it created even if Bags module is disabled, so we can use it for default bags too)
 	local BagFrameHolder = CreateFrame('Frame', nil, E.UIParent)

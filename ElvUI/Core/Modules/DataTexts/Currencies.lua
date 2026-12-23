@@ -51,9 +51,9 @@ local function OnEvent(self)
 		local displayString
 		for i = 1, 3 do
 			local info = DT:BackpackCurrencyInfo(i)
-			if info and info.quantity then
+			if info and info.name and info.quantity and info.iconFileID then
 				local texString = match(info.iconFileID or '', E.myfaction) ~= nil and gsub(iconString, '4:60:4:60', '4:38:2:36') or iconString
-				displayString = (i > 1 and displayString..' ' or '')..format('%s %s', format(texString, info.iconFileID), E:ShortValue(info.quantity))
+				displayString = (displayString and displayString..' ' or '')..format('%s %s', format(texString, info.iconFileID), E:ShortValue(info.quantity))
 			end
 		end
 

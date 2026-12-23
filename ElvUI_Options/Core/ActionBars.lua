@@ -133,6 +133,14 @@ general.args.generalGroup.args.equippedItem = ACH:Toggle(L["Equipped Item"], nil
 general.args.generalGroup.args.useRangeColorText = ACH:Toggle(L["Color Keybind Text"], L["Color Keybind Text when Out of Range, instead of the button."], 15)
 general.args.generalGroup.args.handleOverlay = ACH:Toggle(L["Action Button Glow"], nil, 16)
 
+local keyPressDisabled = function() return not E.private.actionbar.keyPressAnimation end
+general.args.keyPressAnimation = ACH:Group(L["Key Press Animation"], nil, 22, nil, function(info) return E.db.actionbar.keyPressAnimation[info[#info]] end, function(info, value) E.db.actionbar.keyPressAnimation[info[#info]] = value end)
+general.args.keyPressAnimation.inline = true
+general.args.keyPressAnimation.args.enable = ACH:Toggle(L["Enable"], L["Flash a star over the action button when it is pressed."], 1, nil, nil, nil, function() return E.private.actionbar.keyPressAnimation end, function(_, value) E.private.actionbar.keyPressAnimation = value E.ShowPopup = true end)
+general.args.keyPressAnimation.args.color = ACH:Color(L["COLOR"], nil, 2, nil, nil, function() local t, d = E.db.actionbar.keyPressAnimation.color, P.actionbar.keyPressAnimation.color return t.r, t.g, t.b, 1, d.r, d.g, d.b, 1 end, function(_, r, g, b) local t = E.db.actionbar.keyPressAnimation.color t.r, t.g, t.b = r, g, b end, keyPressDisabled)
+general.args.keyPressAnimation.args.scale = ACH:Range(L["Scale"], nil, 3, { min = 1, max = 3, step = 0.1, isPercent = true }, nil, nil, nil, keyPressDisabled)
+general.args.keyPressAnimation.args.rotation = ACH:Range(L["Rotation"], nil, 4, { min = 0, max = 360, step = 1 }, nil, nil, nil, keyPressDisabled)
+
 general.args.castGroup = ACH:Group(L["Casting"], nil, 25)
 general.args.castGroup.inline = true
 general.args.castGroup.args.focusCastKey = ACH:Select(L["Focus Cast Key"], nil, 10, castKeyValues, nil, nil, function() return GetModifiedClick('FOCUSCAST') end, function(_, value) SetModifiedClick('FOCUSCAST', value) SaveBindings(GetCurrentBindingSet()) end)
@@ -181,7 +189,7 @@ general.args.applyGroup.args.macroTextGroup.args.macroTextYOffset = ACH:Range(L[
 
 ActionBar.args.barPet = ACH:Group(L["Pet Bar"], nil, 14, nil, function(info) return E.db.actionbar.barPet[info[#info]] end, function(info, value) E.db.actionbar.barPet[info[#info]] = value AB:PositionAndSizeBarPet() end, function() return not E.ActionBars.Initialized end)
 ActionBar.args.barPet.args = CopyTable(SharedBarOptions)
-ActionBar.args.barPet.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.barPet, P.actionbar.barPet) E:ResetMovers('Pet Bar') AB:PositionAndSizeBarPet() end
+ActionBar.args.barPet.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.barPet, P.actionbar.barPet) E:ResetMovers(L["Pet Bar"]) AB:PositionAndSizeBarPet() end
 ActionBar.args.barPet.args.generalOptions = ACH:MultiSelect('', nil, 3, { backdrop = L["Backdrop"], mouseover = L["Mouseover"], clickThrough = L["Click Through"], inheritGlobalFade = L["Inherit Global Fade"], keepSizeRatio = L["Keep Size Ratio"] }, nil, nil, function(_, key) return E.db.actionbar.barPet[key] end, function(_, key, value) E.db.actionbar.barPet[key] = value AB:PositionAndSizeBarPet() end)
 ActionBar.args.barPet.args.buttonGroup.args.buttonSize.name = function() return E.db.actionbar.barPet.keepSizeRatio and L["Button Size"] or L["Button Width"] end
 ActionBar.args.barPet.args.buttonGroup.args.buttonSize.desc = function() return E.db.actionbar.barPet.keepSizeRatio and L["The size of the action buttons."] or L["The width of the action buttons."] end
@@ -195,7 +203,7 @@ ActionBar.args.barPet.args.backdropGroup.hidden = function() return not E.db.act
 
 ActionBar.args.stanceBar = ACH:Group(L["Stance Bar"], nil, 15, nil, function(info) return E.db.actionbar.stanceBar[info[#info]] end, function(info, value) E.db.actionbar.stanceBar[info[#info]] = value AB:PositionAndSizeBarShapeShift() end, function() return not E.ActionBars.Initialized end)
 ActionBar.args.stanceBar.args = CopyTable(SharedBarOptions)
-ActionBar.args.stanceBar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.stanceBar, P.actionbar.stanceBar) E:ResetMovers('Stance Bar') AB:PositionAndSizeBarShapeShift() end
+ActionBar.args.stanceBar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.stanceBar, P.actionbar.stanceBar) E:ResetMovers(L["Stance Bar"]) AB:PositionAndSizeBarShapeShift() end
 ActionBar.args.stanceBar.args.generalOptions = ACH:MultiSelect('', nil, 3, { backdrop = L["Backdrop"], mouseover = L["Mouseover"], clickThrough = L["Click Through"], inheritGlobalFade = L["Inherit Global Fade"], keepSizeRatio = L["Keep Size Ratio"] }, nil, nil, function(_, key) return E.db.actionbar.stanceBar[key] end, function(_, key, value) E.db.actionbar.stanceBar[key] = value AB:PositionAndSizeBarShapeShift() end)
 ActionBar.args.stanceBar.args.buttonGroup.args.buttonSize.name = function() return E.db.actionbar.stanceBar.keepSizeRatio and L["Button Size"] or L["Button Width"] end
 ActionBar.args.stanceBar.args.buttonGroup.args.buttonSize.desc = function() return E.db.actionbar.stanceBar.keepSizeRatio and L["The size of the action buttons."] or L["The width of the action buttons."] end
@@ -210,7 +218,7 @@ ActionBar.args.stanceBar.args.backdropGroup.hidden = function() return not E.db.
 
 ActionBar.args.microbar = ACH:Group(L["Micro Bar"], nil, 16, nil, function(info) return E.db.actionbar.microbar[info[#info]] end, function(info, value) E.db.actionbar.microbar[info[#info]] = value AB:UpdateMicroButtons() end, function() return not E.ActionBars.Initialized end)
 ActionBar.args.microbar.args = CopyTable(SharedBarOptions)
-ActionBar.args.microbar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.microbar, P.actionbar.microbar) E:ResetMovers('Micro Bar') AB:UpdateMicroButtons() end
+ActionBar.args.microbar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar.microbar, P.actionbar.microbar) E:ResetMovers(L["Micro Bar"]) AB:UpdateMicroButtons() end
 ActionBar.args.microbar.args.generalOptions = ACH:MultiSelect('', nil, 3, { backdrop = L["Backdrop"], mouseover = L["Mouseover"], keepSizeRatio = L["Keep Size Ratio"] }, nil, nil, function(_, key) return E.db.actionbar.microbar[key] end, function(_, key, value) E.db.actionbar.microbar[key] = value AB:UpdateMicroButtons() end)
 ActionBar.args.microbar.args.buttonGroup.args.buttons = nil
 local microButtons = ACH:Group(L["Visible Buttons"], nil, 6)
@@ -316,8 +324,7 @@ local function CreateBarOptions(num)
 
 	bar.args = CopyTable(SharedBarOptions)
 
-	bar.args.enabled.set = function(info, value) E.db.actionbar[barNumber][info[#info]] = value AB:PositionAndSizeBar(barNumber) if num == 6 then AB:UpdateBar1Paging() AB:PositionAndSizeBar('bar1') end end
-	bar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar[barNumber], P.actionbar[barNumber]) E:ResetMovers('Bar '..barNumber) AB:PositionAndSizeBar(barNumber) end
+	bar.args.restorePosition.func = function() E:CopyTable(E.db.actionbar[barNumber], P.actionbar[barNumber]) E:ResetMovers(L["Bar "]..num) AB:PositionAndSizeBar(barNumber) end
 
 	bar.args.generalOptions.get = function(_, key) return E.db.actionbar[barNumber][key] end
 	bar.args.generalOptions.set = function(_, key, value) E.db.actionbar[barNumber][key] = value AB:UpdateButtonSettings(barNumber) end
@@ -327,6 +334,15 @@ local function CreateBarOptions(num)
 	bar.args.visibilityGroup.args.visibility.set = function(_, value) E.db.actionbar[barNumber].visibility = value AB:UpdateButtonSettings(barNumber) end
 	bar.args.visibilityGroup.args.defaults.func = function() E.db.actionbar[barNumber].visibility = P.actionbar[barNumber].visibility AB:UpdateButtonSettings(barNumber) end
 	bar.args.visibilityGroup.args.defaults.desc = function() return P.actionbar[barNumber].visibility end
+
+	if num == 1 then
+		bar.args.pagingGroup.args.pageEnabledBars = ACH:Toggle(L["Page Enabled Bars"], L["The Previous/Next Action Bar keybinds also page bar 1 to pages of enabled bars 2-6. When disabled, only pages of disabled bars are used."], 3, nil, nil, 'full',
+			function() return E.db.actionbar.bar1.pageEnabledBars ~= false end,
+			function(_, value)
+				E.db.actionbar.bar1.pageEnabledBars = value
+				AB:UpdateButtonSettings('bar1')
+			end)
+	end
 
 	bar.args.pagingGroup.args.paging.get = function() return E.db.actionbar[barNumber].paging[E.myclass] end
 	bar.args.pagingGroup.args.paging.set = function(_, value) E.db.actionbar[barNumber].paging[E.myclass] = value AB:UpdateButtonSettings(barNumber) end

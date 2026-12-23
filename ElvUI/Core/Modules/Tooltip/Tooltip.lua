@@ -13,7 +13,6 @@ local strfind, format, strmatch, strsub, gsub = strfind, format, strmatch, strsu
 local CreateFrame = CreateFrame
 local GameTooltip_ClearStatusBars = GameTooltip_ClearStatusBars
 local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
-local GetCurrencyListInfo = GetCurrencyListInfo
 local GetGuildInfo = GetGuildInfo
 local GetItemCount = GetItemCount
 local GetItemLevelColor = GetItemLevelColor
@@ -109,11 +108,11 @@ function TT:GameTooltip_SetDefaultAnchor(tt, parent)
 		return
 	end
 
+	local position = TT.db.healthBar.statusPosition
 	local statusBar = tt.StatusBar
 	if statusBar then
 		local spacing = E.Spacing * 3
-		local position = TT.db.healthBar.statusPosition
-		statusBar:SetAlpha(position == 'DISABLED' and 0 or 1)
+		statusBar:SetAlpha((position == 'BOTTOM' or position == 'TOP') and 1 or 0)
 
 		if position == 'BOTTOM' and statusBar.anchoredToTop then
 			statusBar:ClearAllPoints()
@@ -148,24 +147,26 @@ function TT:GameTooltip_SetDefaultAnchor(tt, parent)
 	if anchor == nil or anchor == B.BagFrame or anchor == RightChatPanel or anchor == TooltipMover or anchor == _G.GameTooltipDefaultContainer or anchor == UIParent or anchor == E.UIParent then
 		tt:ClearAllPoints()
 
+		local above = position == 'BOTTOM' and 18 or 4
 		if not E:HasMoverBeenMoved('TooltipMover') then
 			if B.BagFrame and B.BagFrame:IsShown() then
-				tt:Point('BOTTOMRIGHT', B.BagFrame, 'TOPRIGHT', 0, 18)
+				tt:Point('BOTTOMRIGHT', B.BagFrame, 'TOPRIGHT', 0, above)
 			elseif RightChatPanel:GetAlpha() == 1 and RightChatPanel:IsShown() then
-				tt:Point('BOTTOMRIGHT', RightChatPanel, 'TOPRIGHT', 0, 18)
+				tt:Point('BOTTOMRIGHT', RightChatPanel, 'TOPRIGHT', 0, above)
 			else
-				tt:Point('BOTTOMRIGHT', RightChatPanel, 'BOTTOMRIGHT', 0, 18)
+				tt:Point('BOTTOMRIGHT', RightChatPanel, 'BOTTOMRIGHT', 0, above)
 			end
 		else
+			local below = position == 'TOP' and -18 or -4
 			local point = E:GetScreenQuadrant(TooltipMover)
 			if point == 'TOPLEFT' then
-				tt:Point('TOPLEFT', TooltipMover, 'BOTTOMLEFT', 1, -4)
+				tt:Point('TOPLEFT', TooltipMover, 'BOTTOMLEFT', 1, below)
 			elseif point == 'TOPRIGHT' then
-				tt:Point('TOPRIGHT', TooltipMover, 'BOTTOMRIGHT', -1, -4)
+				tt:Point('TOPRIGHT', TooltipMover, 'BOTTOMRIGHT', -1, below)
 			elseif point == 'BOTTOMLEFT' or point == 'LEFT' then
-				tt:Point('BOTTOMLEFT', TooltipMover, 'TOPLEFT', 1, 18)
+				tt:Point('BOTTOMLEFT', TooltipMover, 'TOPLEFT', 1, above)
 			else
-				tt:Point('BOTTOMRIGHT', TooltipMover, 'TOPRIGHT', -1, 18)
+				tt:Point('BOTTOMRIGHT', TooltipMover, 'TOPRIGHT', -1, above)
 			end
 		end
 	end
@@ -788,7 +789,7 @@ end
 function TT:SetCurrencyToken(tt, index)
 	if not TT:IsModKeyDown() then return end
 
-	local id = index and select(9, GetCurrencyListInfo(index))
+	local id = index and E:GetCurrencyListID(index)
 	if not id then return end
 
 	local lineText = format(IDLine, _G.ID, id)
@@ -801,7 +802,7 @@ end
 
 function TT:SetBackpackToken(tt, id)
 	if id and TT:IsModKeyDown() then
-		local _, _, _, _, itemID = GetBackpackCurrencyInfo(id)
+		local _, _, _, itemID = GetBackpackCurrencyInfo(id)
 		if itemID then
 			local lineText = format(IDLine, _G.ID, itemID)
 			if TT:TooltipHasIDLine(tt, lineText) then return end

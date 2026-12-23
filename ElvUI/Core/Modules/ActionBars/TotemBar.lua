@@ -47,11 +47,11 @@ function AB:MultiCastFlyoutFrameOpenButton_Show(button, which, parent)
 end
 
 function AB:MultiCastActionButton_Update(button)
-	if not AB:DeferOutOfCombat('NeedsPositionAndSizeTotemBar') then
+	if button.slotButton and not AB:DeferOutOfCombat('NeedsPositionAndSizeTotemBar') then
 		button:ClearAllPoints()
 		button:SetAllPoints(button.slotButton)
 
-		if button and not button.useMasque then
+		if not button.useMasque then
 			AB:TrimIcon(button)
 		end
 	end
@@ -385,16 +385,12 @@ function AB:CreateTotemBar()
 		AB:SkinMultiCastButton(button, nil, MasqueGroup and E.private.actionbar.masque.actionbars)
 	end
 
-	local isShaman = E.myclass == 'SHAMAN'
+	-- MultiCast reassigns slots on every page. Leave dismissal to the native
+	-- TotemFrameTotem buttons (also used by TotemTracker), which own the live slot.
 	for i = 1, 12 do
 		local name = 'MultiCastActionButton'..i
 		local button = _G[name]
 		local hotkey = button.HotKey or _G[name..'HotKey']
-
-		if isShaman then
-			button:SetAttribute("type2", "destroytotem")
-			button:SetAttribute("*totem-slot*", _G.TOTEM_PRIORITIES[i])
-		end
 
 		AB:SkinMultiCastButton(button, true, MasqueGroup and E.private.actionbar.masque.actionbars)
 

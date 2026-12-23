@@ -30,7 +30,8 @@ function M:UpdateCoords(elapsed)
 	local mouseCoords = M.coordsHolder.mouseCoords
 
 	local x, y
-	local position = C_Map.GetPlayerMapPosition(map:GetMapID(), 'player')
+	local mapID = map:GetMapID()
+	local position = mapID and C_Map.GetPlayerMapPosition(mapID, 'player')
 	if position then
 		x, y = position:GetXY()
 	end
@@ -38,16 +39,19 @@ function M:UpdateCoords(elapsed)
 	if playerCoords.x ~= x or playerCoords.y ~= y then
 		playerCoords.x, playerCoords.y = x, y
 
-		if x then
+		if x and y then
 			playerCoords:SetFormattedText('%s:   %.2f, %.2f', PLAYER, x * 100, y * 100)
 		else
 			playerCoords:SetFormattedText('%s:   %s', PLAYER, 'N/A')
 		end
 	end
 
+	local curX, curY
 	if map:IsCanvasMouseFocusOrPinFocus() then
-		local curX, curY = map:GetNormalizedCursorPosition()
+		curX, curY = map:GetNormalizedCursorPosition()
+	end
 
+	if curX and curY then
 		if mouseCoords.x ~= curX or mouseCoords.y ~= curY then
 			mouseCoords.x, mouseCoords.y = curX, curY
 			mouseCoords:SetFormattedText('%s:  %.2f, %.2f', MOUSE_LABEL, curX * 100, curY * 100)
@@ -71,7 +75,25 @@ function M:PositionCoords()
 	M.coordsHolder.playerCoords:Point(position, M.coordsHolder, position, x + db.xOffset, y + db.yOffset)
 
 	M.coordsHolder.mouseCoords:ClearAllPoints()
-	M.coordsHolder.mouseCoords:Point(position, M.coordsHolder.playerCoords, INVERTED_POINTS[position], 0, y)
+	if position == 'LEFT' or position == 'RIGHT' then
+		M.coordsHolder.mouseCoords:Point('TOP'..position, M.coordsHolder.playerCoords, 'BOTTOM'..position, 0, -5)
+	else
+		M.coordsHolder.mouseCoords:Point(position, M.coordsHolder.playerCoords, INVERTED_POINTS[position], 0, y)
+	end
+end
+
+function M:SetSmallerWorldMap(value)
+	local map = _G.WorldMapFrame
+	if map:IsShown() and map:IsMaximized() == value then
+		local buttons = map.BorderFrame.MaximizeMinimizeFrame
+		if value then
+			buttons:Minimize()
+		else
+			buttons:Maximize()
+		end
+	else
+		E:SetCVar('miniWorldMap', value)
+	end
 end
 
 local function MapShouldFade()

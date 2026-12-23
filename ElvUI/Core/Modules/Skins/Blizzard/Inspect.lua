@@ -1,5 +1,6 @@
 local E, L, V, P, G = unpack(ElvUI)
 local S = E:GetModule("Skins")
+local LSM = E.Libs.LSM
 
 local _G = _G
 local ipairs = ipairs
@@ -8,15 +9,40 @@ local unpack = unpack
 local strsub = strsub
 local hooksecurefunc = hooksecurefunc
 local GetInventoryItemLink = GetInventoryItemLink
+local GetInventoryItemTexture = GetInventoryItemTexture
 local GetItemInfo = GetItemInfo
 local C_Timer = C_Timer
 local GetTalentTabInfo = GetTalentTabInfo
+local GLYPH_TYPE_MAJOR = GLYPH_TYPE_MAJOR
 
 local Slots = {
 	"HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot",
 	"HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot",
-	"MainHandSlot", "SecondaryHandSlot"
+	"MainHandSlot", "SecondaryHandSlot", "RangedSlot"
 }
+
+local itemLevelExcluded = { ShirtSlot = true, TabardSlot = true }
+
+local function UpdateItemLevel(button, quality, itemLevel)
+	local text = button.ItemLevel
+	if not text then return end
+
+	local db = E.db.general.characterInfo
+	text:ClearAllPoints()
+	text:SetPoint(db.itemLevelPosition, button, db.itemLevelXOffset, db.itemLevelYOffset)
+	text:FontTemplate(LSM:Fetch("font", db.font), db.fontSize, db.fontOutline)
+
+	if db.showItemLevel and itemLevel then
+		if db.itemLevelQualityColor and quality then
+			text:SetTextColor(E:GetItemQualityColor(quality))
+		else
+			text:SetTextColor(1, 1, 1)
+		end
+		text:SetText(itemLevel)
+	else
+		text:SetText("")
+	end
+end
 
 local function LoadSkin()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.inspect then return end
@@ -31,7 +57,9 @@ local function LoadSkin()
 	InspectModelFrame.backdrop:SetOutside(InspectModelFrameBackgroundOverlay)
 	InspectModelFrame:DisableDrawLayer("OVERLAY")
 	InspectItemLevelFrame.Background:SetAlpha(0)
-	InspectItemLevelFrame:Point("BOTTOM", InspectModelFrame, "BOTTOM", 0, 40)
+	InspectItemLevelFrame:ClearAllPoints()
+	InspectItemLevelFrame:SetPoint("BOTTOM", InspectSecondaryHandSlot, "TOP", 0, 6)
+	S:ColorizeStatPane(InspectItemLevelFrame)
 
 	if InspectPaperDollFrame.ViewButton then
 		S:HandleButton(InspectPaperDollFrame.ViewButton)
@@ -48,80 +76,165 @@ local function LoadSkin()
 
 			local icon = _G["Inspect" .. slot .. "IconTexture"]
 			if icon then
+				frame.equipmentIcon = icon
 				icon:SetTexCoords()
 				icon:SetInside()
+			end
+
+			if not itemLevelExcluded[slot] then
+				frame.ItemLevel = frame:CreateFontString(nil, "OVERLAY")
 			end
 		end
 	end
 
-	local styleButton
-	do
-		local function awaitCache(button)
-			button.awaitingCache = nil
+	local waiting, refreshTicker, activeGUID
+	local events, pendingSlots = CreateFrame("Frame"), {}
+	local function StopPolling()
+		if refreshTicker then
+			refreshTicker:Cancel()
+			refreshTicker = nil
+		end
+	end
 
-			if InspectFrame.unit then
-				styleButton(button)
-			end
+	local function RefreshChangedSlots()
+		local unit = InspectFrame.unit
+		if waiting or not unit or UnitGUID(unit) ~= activeGUID or not InspectFrame:IsShown() then
+			StopPolling()
+			return
 		end
 
-		styleButton = function(button)
-			if InspectFrame.unit then
-				button.lastLink = GetInventoryItemLink(InspectFrame.unit, button:GetID())
-
-				local slotName = strsub(button:GetName(), 8)
-				if S:HandleSirusEquipmentSocketInfo(button, button:GetID(), S.EquipmentSlotAnchors[slotName], slotName, InspectFrame.unit) and not button.awaitingCache then
-					button.awaitingCache = true
-					E:Delay(0.5, awaitCache, button)
+		local polling
+		for button, remaining in pairs(pendingSlots) do
+			if remaining > 0 then
+				local link = GetInventoryItemLink(unit, button:GetID())
+				if link ~= button.lastLink or (link and GetItemInfo(link)) then
+					InspectPaperDollItemSlotButton_Update(button)
+				end
+				if pendingSlots[button] then
+					pendingSlots[button] = remaining - 1
+					if remaining > 1 then polling = true end
 				end
 			end
+		end
+		if not polling then StopPolling() end
+	end
 
-			S:UpdateBlackDiamondHighlight(button, InspectFrame.unit and button.lastLink)
+	local function styleButton(button)
+		if not button or not button.backdrop then return end
+		local unit = InspectFrame.unit
+		local guid = unit and UnitGUID(unit)
+		local slotName = strsub(button:GetName(), 8)
+		local slotID = button:GetID()
+		local link = not waiting and unit and GetInventoryItemLink(unit, slotID) or nil
+		if link ~= button.lastLink then S:UpdateBlackDiamondHighlight(button, nil) end
+		button.lastLink = link
+		S:UpdateEquipmentIcon(button, link)
 
-			if button.hasItem then
-				if button.lastLink then
-					local _, _, quality = GetItemInfo(button.lastLink)
-					if not quality then
-						button.backdrop:SetBackdropBorderColor(unpack(E.media.bordercolor))
+		local quality, itemLevel, _
+		if link then
+			_, _, quality, itemLevel = GetItemInfo(link)
+		end
+		local unresolved = not quality and not waiting and activeGUID and guid == activeGUID and InspectFrame:IsShown()
+		button.awaitingCache = unresolved and ((link and _G.GetItemInfoInstant(link)) or GetInventoryItemID(unit, slotID)) or nil
+		if button.awaitingCache == 0 then button.awaitingCache = nil end
+		if unresolved and (link or button.awaitingCache or GetInventoryItemTexture(unit, slotID)) then
+			pendingSlots[button] = 50
+			if not refreshTicker then refreshTicker = C_Timer.NewTicker(0.2, RefreshChangedSlots) end
+		else
+			pendingSlots[button] = nil
+			if not next(pendingSlots) then StopPolling() end
+		end
 
-						if not button.awaitingCache then
-							button.awaitingCache = true
-							E:Delay(0.1, awaitCache, button)
-						end
+		if link and quality then
+			S:RetrySocketInfo(button, 20, 0.5, function()
+				if not InspectFrame:IsShown() or not InspectFrame.unit or UnitGUID(InspectFrame.unit) ~= guid or button.lastLink ~= link then return end
+				local pending = S:HandleSirusEquipmentSocketInfo(button, slotID, S.EquipmentSlotAnchors[slotName], slotName, InspectFrame.unit)
+				if not pending then S:UpdateBlackDiamondHighlight(button, link) end
+				return pending
+			end)
+		else
+			S:ResetSocketRetry(button)
+			if button.sirusSocketInfo then button.sirusSocketInfo:Hide() end
+		end
 
-						return
-					elseif quality and quality > 1 then
-						button.backdrop:SetBackdropBorderColor(E:GetItemQualityColor(quality))
-						return
-					end
-				end
-			end
-
+		if quality and quality > 1 then
+			button.backdrop:SetBackdropBorderColor(E:GetItemQualityColor(quality))
+		else
 			button.backdrop:SetBackdropBorderColor(unpack(E.media.bordercolor))
 		end
+
+		S:UpdateEquipmentGradient(button, slotName, quality)
+		UpdateItemLevel(button, quality, itemLevel)
+	end
+
+	S.UpdateInspectEquipment = function()
+		if not InspectFrame:IsShown() or not InspectFrame.unit then return end
+
+		for _, slot in ipairs(Slots) do
+			styleButton(_G["Inspect"..slot])
+		end
+		S:UpdateModelBackground(InspectModelFrame, InspectFrame.unit)
 	end
 
 	hooksecurefunc("InspectPaperDollItemSlotButton_Update", styleButton)
 
-	local function RefreshChangedSlots()
-		local unit = InspectFrame.unit
-		if not unit or not InspectFrame:IsShown() then return end
+	local function FinishInspect(request)
+		if waiting ~= request or not InspectFrame:IsShown() or not InspectFrame.unit or request.guid ~= UnitGUID(InspectFrame.unit) then return end
+		waiting = nil
+		_G.InspectPaperDollFrame_UpdateButtons()
+	end
 
-		for _, slot in ipairs(Slots) do
-			local button = _G["Inspect"..slot]
-			if GetInventoryItemLink(unit, button:GetID()) ~= button.lastLink then
-				InspectPaperDollItemSlotButton_Update(button)
+	events:SetScript("OnEvent", function(_, event, id, success)
+		if event == "INSPECT_READY" then
+			local request = waiting
+			if request and request.guid == id then
+				C_Timer.After(0, function() FinishInspect(request) end)
 			end
+		elseif success and id and next(pendingSlots) and not waiting and InspectFrame.unit and UnitGUID(InspectFrame.unit) == activeGUID then
+			for button in pairs(pendingSlots) do
+				if button.awaitingCache == id or (not button.awaitingCache and GetInventoryItemID(InspectFrame.unit, button:GetID()) == id) then
+					InspectPaperDollItemSlotButton_Update(button)
+				end
+			end
+		end
+	end)
+
+	local function StopWatching()
+		waiting, activeGUID = nil, nil
+		events:UnregisterAllEvents()
+		StopPolling()
+		wipe(pendingSlots)
+		for _, slot in ipairs(Slots) do
+			S:ResetSocketRetry(_G["Inspect"..slot])
 		end
 	end
 
-	local refreshTicker
-	local function WatchInspectData()
-		if refreshTicker then refreshTicker:Cancel() end
-		refreshTicker = C_Timer.NewTicker(0.2, RefreshChangedSlots, 25)
+	local function WatchInspectData(changed)
+		StopWatching()
+		if not InspectFrame.unit or not InspectFrame:IsShown() then return end
+		activeGUID = UnitGUID(InspectFrame.unit)
+		if not activeGUID then return end
+
+		-- Reborn opens InspectFrame on INSPECT_READY. Only a new request
+		-- in an already visible window needs to wait for another response.
+		if changed then
+			local request = { guid = activeGUID }
+			waiting = request
+			events:RegisterEvent("INSPECT_READY")
+			C_Timer.After(2, function() FinishInspect(request) end)
+		end
+		events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+		S:UpdateInspectEquipment()
 	end
 
-	hooksecurefunc("InspectFrame_UnitChanged", WatchInspectData)
-	InspectFrame:HookScript("OnShow", WatchInspectData)
+	hooksecurefunc("InspectFrame_UnitChanged", function() WatchInspectData(true) end)
+	InspectFrame:HookScript("OnShow", function() WatchInspectData(false) end)
+	InspectFrame:HookScript("OnHide", StopWatching)
+	hooksecurefunc("SetPaperDollBackground", function(model, unit)
+		if model == InspectModelFrame then
+			S:UpdateModelBackground(model, unit)
+		end
+	end)
 
 	S:HandleControlFrame(InspectModelFrame.controlFrame)
 
@@ -146,7 +259,10 @@ local function LoadSkin()
 	end
 
 	if pvpRating and pvpRating.Container then
-		pvpRating.Container.Background:Hide()
+		for _, key in next, { "Background", "Divider" } do
+			local object = pvpRating.Container[key]
+			if object then object:Hide() end
+		end
 	end
 
 	local statsScrollFrame = InspectBattlegroundStatisticsScrollFrame
@@ -156,40 +272,44 @@ local function LoadSkin()
 		statsScrollFrame.backdrop:Point("TOPLEFT", 1, -1)
 		statsScrollFrame.backdrop:Point("BOTTOMRIGHT", -8, 1)
 		S:HandleSirusScrollBar(InspectBattlegroundStatisticsScrollFrameScrollBar)
+
+		statsScrollFrame:HookScript("OnShow", function(frame)
+			for _, button in ipairs(frame.buttons or {}) do
+				if not button.isSkinned then
+					button:SetTemplate("Transparent")
+
+					button.Background:SetDrawLayer("BORDER")
+					button.Background:SetInside()
+					button.Background:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0, 1, 1, 1, 1)
+					for _, region in next, { button:GetRegions() } do
+						if region:IsObjectType("FontString") then
+							region:SetDrawLayer("ARTWORK")
+						end
+					end
+
+					S:HandleSirusToggle(button.TogglePlus, E.Media.Textures.Plus)
+					S:HandleSirusToggle(button.ToggleMinus, E.Media.Textures.Minus)
+
+					button.isSkinned = true
+				end
+			end
+		end)
 	end
 
-	statsScrollFrame:HookScript("OnShow", function(frame)
-		for _, button in ipairs(frame.buttons) do
-			if not button.isSkinned then
-				button:SetTemplate("Transparent")
-
-				button.Background:SetDrawLayer("BORDER")
-				button.Background:SetInside()
-				button.Background:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0, 1, 1, 1, 1)
-
-				S:HandleSirusToggle(button.TogglePlus, E.Media.Textures.Plus)
-				S:HandleSirusToggle(button.ToggleMinus, E.Media.Textures.Minus)
-
-				button.isSkinned = true
-			end
-		end
-	end)
-
 	local ladder = InspectPVPFrame.Ladder
-	if ladder then
-		if ladder.CentralContainer then
-			ladder.CentralContainer:StripTextures()
-			ladder.CentralContainer:CreateBackdrop("Transparent")
-			ladder.CentralContainer.backdrop:Point("TOPLEFT", 2, -2)
-			ladder.CentralContainer.backdrop:Point("BOTTOMRIGHT", -2, 2)
-		end
+	if ladder and ladder.CentralContainer then
+		ladder.CentralContainer:StripTextures()
+		ladder.CentralContainer:CreateBackdrop("Transparent")
+		ladder.CentralContainer.backdrop:Point("TOPLEFT", 2, -2)
+		ladder.CentralContainer.backdrop:Point("BOTTOMRIGHT", -2, 2)
 
 		local scrollFrame = ladder.CentralContainer.ScrollFrame
 		scrollFrame.ShadowOverlay:StripTextures()
 		S:HandleSirusScrollBar(scrollFrame.ScrollBar)
 
 		hooksecurefunc(ladder, "InitializeScrollFrame", function()
-			S:ApplyElvUIFont(scrollFrame.scrollChild)
+			local child = scrollFrame:GetScrollChild()
+			if child then S:ApplyElvUIFont(child) end
 		end)
 
 		for i = 1, 4 do
@@ -241,8 +361,11 @@ local function LoadSkin()
 				icon:SetDrawLayer("ARTWORK")
 			end
 
+			if talent.RankBorder then talent.RankBorder:SetAlpha(0) end
 			if rank then
-				rank:SetFont(E.LSM:Fetch("font", E.db.general.font), 12, "OUTLINE")
+				rank:ClearAllPoints()
+				rank:Point("CENTER", talent, "BOTTOMRIGHT", -3, 3)
+				rank:FontTemplate()
 			end
 		end
 	end
@@ -262,7 +385,7 @@ local function LoadSkin()
 	S:CreateGlyphTreeArt(glyphFrame)
 
 	local function UpdateGlyphSocket(glyph)
-		S:UpdateGlyphSocket(glyph, glyph.glyphType == 1, glyph.spell ~= nil, 0.79)
+		S:UpdateGlyphSocket(glyph, glyph.glyphType == GLYPH_TYPE_MAJOR, glyph.spell ~= nil, 0.79)
 	end
 
 	local glyphGlobes = {}

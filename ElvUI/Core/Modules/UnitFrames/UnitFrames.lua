@@ -1227,7 +1227,12 @@ local HandleFrame = function(baseName)
 	end
 
 	if frame then
-		frame:UnregisterAllEvents()
+		if frame == _G.CompactRaidFrameContainer and frame.ReleaseAllReservedFrames then
+			frame:UnregisterEvent("UNIT_PET")
+			frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
+		else
+			frame:UnregisterAllEvents()
+		end
 		frame:Hide()
 
 		-- Keep frame hidden without causing taint
@@ -1295,17 +1300,17 @@ function ElvUF:DisableBlizzard(unit)
 	elseif (unit == "targettarget") and E.private.unitframe.disabledBlizzardFrames.target then
 		HandleFrame(TargetFrameToT)
 	elseif (unit:match"(boss)%d?$" == "boss") and E.private.unitframe.disabledBlizzardFrames.boss then
-		local id = unit:match"boss(%d)"
+		local container = _G.BossTargetFrameContainer
+		if container and container:GetParent() ~= hiddenParent then
+			HandleFrame(container)
+		end
 
+		local id = unit:match"boss(%d)"
 		if id then
 			HandleFrame("Boss"..id.."TargetFrame")
 		else
 			for i = 1, MAX_BOSS_FRAMES do
 				HandleFrame(format("Boss%dTargetFrame", i))
-			end
-
-			if _G.BossTargetFrameContainer then
-				HandleFrame(_G.BossTargetFrameContainer)
 			end
 		end
 	elseif (unit:match"(party)%d?$" == "party") and E.private.unitframe.disabledBlizzardFrames.party then
@@ -1498,17 +1503,21 @@ function UF:SetStatusBarBackdropPoints(statusBar, statusBarTex, backdropTex, sta
 	end
 end
 
+local function RefreshStatusBarFill(statusBar)
+	statusBar:SetOrientation(statusBar:GetOrientation())
+end
+
 function UF:ToggleTransparentStatusBar(isTransparent, statusBar, backdropTex, adjustBackdropPoints, invertColors)
 	statusBar.isTransparent = isTransparent
 	statusBar.invertColors = invertColors
 	statusBar.backdropTex = backdropTex
 
 	local statusBarTex = statusBar:GetStatusBarTexture()
-	statusBarTex:SetInside(nil, 0, 0)
 	local statusBarOrientation = statusBar:GetOrientation()
 
 	if not statusBar.hookedColor then
 		hooksecurefunc(statusBar, "SetStatusBarColor", UF.UpdateBackdropTextureColor)
+		statusBar:HookScript("OnSizeChanged", RefreshStatusBarFill)
 		statusBar.hookedColor = true
 	end
 

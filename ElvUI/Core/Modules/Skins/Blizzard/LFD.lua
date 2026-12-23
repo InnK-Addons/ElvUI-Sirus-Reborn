@@ -71,6 +71,18 @@ local function UpdateMiniGameRewards(self)
 	end
 end
 
+local function UpdateCategorySelected(texture, _, _, top)
+	texture:SetShown(top == 0.59179688)
+end
+
+local function HandleCategorySelected(texture)
+	-- Reborn encodes the selected category in the top coordinate of the atlas.
+	local _, top = texture:GetTexCoord()
+	S:HandleSelectedTexture(texture)
+	UpdateCategorySelected(texture, nil, nil, top)
+	hooksecurefunc(texture, "SetTexCoord", UpdateCategorySelected)
+end
+
 local function LoadSkin()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.lfd then return end
 
@@ -475,6 +487,7 @@ local function LoadSkin()
 				if child and not child.isSkinned then
 					if child.Shadow then child.Shadow:Kill() end
 					S:HandleButton(child)
+					child:StyleButton()
 					if child.Artwork then
 						child.Artwork:SetInside()
 						child.Artwork:SetDrawLayer("ARTWORK")
@@ -499,8 +512,9 @@ local function LoadSkin()
 	local function SkinCategoryButton(b, i)
 		if not b or b.isSkinned then return end
 		if b.Ring then b.Ring:SetAlpha(0) end
-		if b.Background then b.Background:SetAlpha(0) end
+		if b.Background then HandleCategorySelected(b.Background) end
 		S:HandleButton(b)
+		b.Icon:SetDrawLayer("ARTWORK")
 		b.Icon:Size(45)
 		b.Icon:ClearAllPoints()
 		b.Icon:Point("LEFT", 10, 0)
@@ -562,8 +576,17 @@ local function LoadSkin()
 			end
 
 			if frame.Container.RightContainer then
-				if frame.Container.RightContainer.BottomContainer then
-					frame.Container.RightContainer.BottomContainer:StripTextures()
+				local bottom = frame.Container.RightContainer.BottomContainer
+				if bottom then
+					bottom:StripTextures()
+					if bottom.Background then bottom.Background:SetAlpha(0) end
+					if bottom.Shadow then bottom.Shadow:SetAlpha(0) end
+					if bottom.BorderNineSlice then bottom.BorderNineSlice:SetAlpha(0) end
+					bottom:SetTemplate("Transparent")
+
+					local glow = bottom:CreateShadow(4, true)
+					glow:SetFrameLevel(bottom:GetFrameLevel())
+					glow:SetBackdropBorderColor(1, 0.82, 0, 0.9)
 				end
 				if frame.Container.RightContainer.CentralContainer then
 					frame.Container.RightContainer.CentralContainer:StripTextures(true)
@@ -685,6 +708,8 @@ local function LoadSkin()
 
 	if RenegadeLadderFrame then
 		SkinLadderSubPanel(RenegadeLadderFrame)
+		local first = RenegadeLadderFrame.Container and RenegadeLadderFrame.Container.CategoryButton1
+		if first and first.Background then first.Background:Show() end
 	end
 
 	if LadderDummyFrame then
@@ -709,13 +734,17 @@ local function LoadSkin()
 			for button in self.gameButtonPool:EnumerateActive() do
 				if not button.isSkinned then
 					if button.Ring then button.Ring:Kill() end
-					if button.Selected then button.Selected:Kill() end
+					if button.Selected then
+						S:HandleSelectedTexture(button.Selected)
+						button.Selected:SetDrawLayer("OVERLAY")
+					end
 
 					S:HandleButton(button)
 					button:StyleButton()
 					if button.Icon then
 						button.Icon:SetTexCoord(unpack(E.TexCoords))
 						button.Icon:SetInside()
+						button.Icon:SetDrawLayer("ARTWORK")
 					end
 					button.isSkinned = true
 				end
@@ -741,11 +770,15 @@ local function LoadSkin()
 		end
 		MiniGameScoreFrameInset:StripTextures()
 		MiniGameScoreFrame:CreateBackdrop("Transparent")
-		MiniGameScoreFrameContentTableScrollFrame:StripTextures()
-		MiniGameScoreFrameContentTableScrollFrame:CreateBackdrop("Transparent")
+		if MiniGameScoreFrameContentScrollFrame then
+			MiniGameScoreFrameContentScrollFrame:StripTextures()
+			MiniGameScoreFrameContentScrollFrame:CreateBackdrop("Transparent")
+		end
 		if MiniGameScoreFrameCloseButton then S:HandleCloseButton(MiniGameScoreFrameCloseButton) end
 		S:HandleButton(MiniGameScoreFrameLeaveButton)
-		S:HandleSirusScrollBar(MiniGameScoreFrameContentTableScrollFrameScrollBar)
+		if MiniGameScoreFrameContentScrollFrameScrollBar then
+			S:HandleSirusScrollBar(MiniGameScoreFrameContentScrollFrameScrollBar)
+		end
 	end)
 	MiniGameReadyStatus:HookScript("OnShow", function()
 		MiniGameReadyStatus:StripTextures()
@@ -780,18 +813,7 @@ local function LoadSkin()
 					end
 
 					if button.SelectedTexture then
-						button.SelectedTexture:SetAlpha(0)
-
-						hooksecurefunc(button.SelectedTexture, "Show", function()
-							button:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
-						end)
-						hooksecurefunc(button.SelectedTexture, "Hide", function()
-							button:SetBackdropBorderColor(unpack(E.media.bordercolor))
-						end)
-
-						if button.SelectedTexture:IsShown() then
-							button:SetBackdropBorderColor(unpack(E.media.rgbvaluecolor))
-						end
+						S:HandleSelectedTexture(button.SelectedTexture)
 					end
 
 					S:ApplyElvUIFont(button)
@@ -841,6 +863,12 @@ local function LoadSkin()
 			if categorySelection.StartGroupButton then
 				categorySelection.StartGroupButton:StripTextures()
 				S:HandleButton(categorySelection.StartGroupButton)
+			end
+			if categorySelection.SubscribeButton then
+				if categorySelection.SubscribeButton.ResetButton then
+					S:HandleCloseButton(categorySelection.SubscribeButton.ResetButton)
+				end
+				S:HandleButton(categorySelection.SubscribeButton)
 			end
 		end
 
@@ -1006,6 +1034,9 @@ local function LoadSkin()
 			if entryCreation.CategoryDropdown then
 				S:HandleDropDownBox(entryCreation.CategoryDropdown)
 			end
+			if entryCreation.LootMethodDropdown then
+				S:HandleDropDownBox(entryCreation.LootMethodDropdown)
+			end
 
 			if entryCreation.ItemLevel then
 				if entryCreation.ItemLevel.CheckButton then
@@ -1077,9 +1108,12 @@ local function LoadSkin()
 			if button and not button.isSkinned then
 				button:SetTemplate("Transparent")
 				button:StyleButton()
-				if button.HighlightTexture then
-					button.HighlightTexture:SetTexture(1, 1, 1, 0.1)
-					button.HighlightTexture:SetInside()
+				if button.BackgroundTexture then
+					button.BackgroundTexture:SetDrawLayer("BORDER")
+				end
+				if button.Highlight then
+					button.Highlight:SetTexture(1, 1, 1, 0.1)
+					button.Highlight:SetInside()
 				end
 				if button.Selected then
 					button.Selected:SetTexture(E.media.normTex)
@@ -1089,6 +1123,9 @@ local function LoadSkin()
 				end
 				if button.ExpirationTime and button.ExpirationTime.pointed then
 					button.ExpirationTime.pointed:Kill()
+				end
+				if button.CancelButton then
+					S:HandleButton(button.CancelButton, nil, true)
 				end
 
 				if button.Selected then

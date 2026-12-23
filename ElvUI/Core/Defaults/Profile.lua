@@ -18,6 +18,8 @@ P.general = {
 	interruptAnnounce = 'NONE',
 	autoRepair = 'NONE',
 	autoTrackReputation = false,
+	pvpAutoRelease = false,
+	declineDuel = false,
 	autoAcceptInvite = false,
 	hideErrorFrame = true,
 	hideZoneText = false,
@@ -28,8 +30,13 @@ P.general = {
 	vehicleSeatIndicatorSize = 128,
 	resurrectSound = false,
 	questRewardMostValueIcon = true,
+	questRewardSelect = false,
+	showQuestLevel = false,
+	mythicPlusTracker = true,
+	undressButton = false,
 	questXPPercent = true,
 	gameMenuScale = 1,
+	moverTransparency = 0.8,
 	lockCameraDistanceMax = true,
 	cameraDistanceMax = 50,
 	afk = true,
@@ -54,6 +61,7 @@ P.general = {
 		height = 22,
 		width = 0
 	},
+	raidIconStyle = 'blizzard',
 	raidUtility = {
 		showTooltip = true
 	},
@@ -115,6 +123,10 @@ P.general = {
 		locationFontSize = 14,
 		locationFontOutline = "OUTLINE",
 		locationFont = "Expressway",
+		locationCoords = true,
+		locationDigits = 1,
+		hideInCombat = false,
+		fadeInDelay = 5,
 		timeFontSize = 14,
 		timeFontOutline = "OUTLINE",
 		timeFont = "Expressway",
@@ -205,12 +217,18 @@ P.general = {
 		socketPosition = "default",
 		socketXOffset = 0,
 		socketYOffset = 0,
+		enchantStyle = "TEXT",
 		enchantPosition = "default",
 		enchantXOffset = 0,
 		enchantYOffset = 0,
 		enchantFont = "Expressway",
 		enchantFontSize = 11,
 		enchantFontOutline = "SHADOW",
+		showTablets = true,
+		showOnInspect = false,
+		tabletPosition = "default",
+		tabletXOffset = 0,
+		tabletYOffset = 0,
 		showItemLevel = true,
 		itemLevelQualityColor = true,
 		itemLevelPosition = "BOTTOMLEFT",
@@ -224,6 +242,9 @@ P.general = {
 		font = "PT Sans Narrow",
 		fontSize = 10,
 		fontOutline = "OUTLINE",
+		gearGradient = false,
+		modelBackground = "DEFAULT",
+		modelBackgroundCustom = "",
 	},
 	lootRoll = {
 		width = 325,
@@ -363,6 +384,8 @@ P.bags = {
 	questIcon = true,
 	junkIcon = false,
 	junkDesaturate = false,
+	knownRecipeDesaturate = true,
+	knownRecipeMark = true,
 	newItemGlow = true,
 	ignoredItems = {},
 	deconstruct = true,
@@ -510,6 +533,24 @@ P.nameplates = {
 	cutawayHealthFadeOutTime = 0.6,
 
 	alwaysShowTargetHealth = true,
+
+	chatBubbles = {
+		enable = false,
+		CHAT_MSG_GUILD = true,
+		CHAT_MSG_OFFICER = true,
+		CHAT_MSG_PARTY = true,
+		CHAT_MSG_PARTY_LEADER = true,
+		CHAT_MSG_RAID = true,
+		CHAT_MSG_RAID_LEADER = true,
+		CHAT_MSG_RAID_WARNING = true,
+		CHAT_MSG_INSTANCE_CHAT = true,
+		CHAT_MSG_INSTANCE_CHAT_LEADER = true,
+		CHAT_MSG_CHANNEL = true,
+		CHAT_MSG_SAY = true,
+		CHAT_MSG_YELL = true,
+		CHAT_MSG_MONSTER_SAY = true,
+		CHAT_MSG_MONSTER_YELL = true
+	},
 
 	colors = {
 		glowColor = {r = 1, g = 1, b = 1, a = 1},
@@ -1145,10 +1186,12 @@ for _, unitContent in pairs(P.nameplates.units) do
 	end
 	unitContent.customTexts = {}
 	unitContent.targetText = {
+		layer = "OVERLAY",
 		enable = false, position = "BOTTOMLEFT", justifyH = "LEFT", xOffset = 0, yOffset = -16,
 		font = "PT Sans Narrow", fontSize = 12, fontOutline = "OUTLINE"
 	}
 	unitContent.threatText = {
+		layer = "OVERLAY",
 		enable = false, position = "BOTTOMRIGHT", justifyH = "RIGHT", xOffset = 0, yOffset = -16,
 		font = "PT Sans Narrow", fontSize = 12, fontOutline = "OUTLINE"
 	}
@@ -1187,6 +1230,39 @@ for _, unitContent in pairs(P.nameplates.units) do
 		cc.filters.priority = "Blacklist,CCDebuffs"
 		unitContent.crowdcontrol = cc
 	end
+end
+
+P.nameplates.units.FRIENDLY_PLAYER.title = {
+	enable = false,
+	font = "PT Sans Narrow",
+	fontSize = 11,
+	fontOutline = "OUTLINE",
+	separator = " ",
+	colors = {
+		raid = { r = 1, g = 127/255, b = 0 },
+		party = { r = 118/255, g = 200/255, b = 1 },
+		guild = { r = 64/255, g = 1, b = 64/255 },
+		none = { r = 1, g = 1, b = 1 }
+	},
+	visibility = {
+		city = true,
+		pvp = true,
+		arena = true,
+		party = true,
+		raid = true
+	}
+}
+
+for _, unitType in ipairs({ "FRIENDLY_NPC", "ENEMY_NPC" }) do
+	P.nameplates.units[unitType].title = {
+		enable = false,
+		font = "PT Sans Narrow",
+		fontSize = 11,
+		fontOutline = "OUTLINE",
+		separator = " ",
+		reactionColor = false,
+		color = { r = 1, g = 1, b = 1 }
+	}
 end
 
 local TopAuras = {
@@ -1242,6 +1318,7 @@ P.auras.buffs.consolidateSize = 24
 --Chat
 P.chat = {
 	url = true,
+	dpsLinks = false,
 	panelSnapLeftID = nil, -- set by the snap code
 	panelSnapRightID = nil, -- same deal
 	panelSnapping = true,
@@ -1715,7 +1792,10 @@ P.unitframe = {
 				overlay = false,
 				fullOverlay = false,
 				style = "3D",
-				overlayAlpha = 0.35
+				overlayAlpha = 0.35,
+				detachFromFrame = false,
+				detachedWidth = 54,
+				detachedHeight = 54
 			},
 			buffs = {
 				enable = false,
@@ -1917,6 +1997,12 @@ P.unitframe = {
 			headHuntingWanted = {
 				enable = true
 			},
+			classIcon = {
+				enable = false,
+				size = 28,
+				xOffset = -58,
+				yOffset = -22
+			},
 			pvpIcon = {
 				enable = false,
 				anchorPoint = "CENTER",
@@ -1930,7 +2016,10 @@ P.unitframe = {
 				overlay = false,
 				fullOverlay = false,
 				style = "3D",
-				overlayAlpha = 0.35
+				overlayAlpha = 0.35,
+				detachFromFrame = false,
+				detachedWidth = 54,
+				detachedHeight = 54
 			},
 			buffs = {
 				enable = true,
@@ -4441,6 +4530,11 @@ P.actionbar = {
 	transparent = false,
 	usableColor = { r = 1, g = 1, b = 1 },
 	useRangeColorText = false,
+	keyPressAnimation = {
+		color = { r = 1, g = 1, b = 1 },
+		scale = 1.5,
+		rotation = 90,
+	},
 	barPet = {
 		enabled = true,
 		mouseover = false,
@@ -4608,6 +4702,7 @@ end
 
 P.actionbar.bar1.enabled = true
 P.actionbar.bar1.visibility = ''
+P.actionbar.bar1.pageEnabledBars = true
 
 P.actionbar.bar1.paging.ROGUE = '[bonusbar:1] 7; [bonusbar:2] 8;'
 P.actionbar.bar1.paging.WARLOCK = '[form:1] 7;'

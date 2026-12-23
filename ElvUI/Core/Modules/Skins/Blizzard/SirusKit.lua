@@ -10,10 +10,17 @@ local hooksecurefunc = hooksecurefunc
 local pairs = pairs
 local wipe, select = wipe, select
 local GetInventoryItemLink = GetInventoryItemLink
+local GetInventoryItemGUID = GetInventoryItemGUID or (C_Item and C_Item.GetInventoryItemGUID)
+local GetSocketItemGUID = GetSocketItemGUID
+local GetNumSockets = GetNumSockets
+local GetExistingSocketInfo = GetExistingSocketInfo
+local GetNewSocketInfo = GetNewSocketInfo
 local GetItemGem = GetItemGem
 local SocketInventoryItem = SocketInventoryItem
 local SendServerMessage = SendServerMessage
 local GetItemInfo = GetItemInfo
+local GetItemInfoInstant = GetItemInfoInstant
+local UnitClass = UnitClass
 local GetContainerNumSlots = GetContainerNumSlots
 local GetContainerItemID = GetContainerItemID
 local GetContainerItemInfo = GetContainerItemInfo
@@ -93,21 +100,23 @@ do
 	AddGemRange(META_BLACK_DIAMONDS, 260050, 260070, 1)
 end
 
-local SOCKET_COLORS = {
-	[utf8lower(EMPTY_SOCKET_RED or "")] = { 1, .11, .08, .5 },
-	[utf8lower(EMPTY_SOCKET_YELLOW or "")] = { 1, .95, .08, .5 },
-	[utf8lower(EMPTY_SOCKET_BLUE or "")] = { .08, .26, 1, .5 },
-	[utf8lower(EMPTY_SOCKET_META or "")] = { 1, 1, 1, 1 },
-	[utf8lower(EMPTY_SOCKET_NO_COLOR or "")] = { .99, .15, .9, .5 },
-}
-
-local EMPTY_SOCKET_TEXTURES = {
-	[utf8lower(EMPTY_SOCKET_RED or "")] = "Interface\\ItemSocketingFrame\\UI-EmptySocket-Red",
-	[utf8lower(EMPTY_SOCKET_YELLOW or "")] = "Interface\\ItemSocketingFrame\\UI-EmptySocket-Yellow",
-	[utf8lower(EMPTY_SOCKET_BLUE or "")] = "Interface\\ItemSocketingFrame\\UI-EmptySocket-Blue",
-	[utf8lower(EMPTY_SOCKET_META or "")] = "Interface\\ItemSocketingFrame\\UI-EmptySocket-Meta",
-	[utf8lower(EMPTY_SOCKET_NO_COLOR or "")] = "Interface\\ItemSocketingFrame\\UI-EmptySocket",
-}
+local EMPTY_SOCKETS = {}
+do
+	local function RegisterSocket(name, socketType)
+		if not name or name == "" then return end
+		local suffix = socketType == "Prismatic" and "" or "-"..socketType
+		EMPTY_SOCKETS[utf8lower(name)] = {
+			name = name, socketType = socketType,
+			texture = "Interface\\ItemSocketingFrame\\UI-EmptySocket"..suffix,
+		}
+	end
+	RegisterSocket(EMPTY_SOCKET_RED, "Red")
+	RegisterSocket(EMPTY_SOCKET_YELLOW, "Yellow")
+	RegisterSocket(EMPTY_SOCKET_BLUE, "Blue")
+	RegisterSocket(EMPTY_SOCKET_META, "Meta")
+	RegisterSocket(EMPTY_SOCKET_NO_COLOR, "Prismatic")
+	RegisterSocket(EMPTY_SOCKET_PRISMATIC, "Prismatic")
+end
 
 S.EquipmentSlotAnchors = {
 	HeadSlot = "RIGHT", NeckSlot = "RIGHT", ShoulderSlot = "RIGHT", ShirtSlot = "RIGHT", ChestSlot = "RIGHT",
@@ -395,32 +404,312 @@ local function MatchEnchant(line, text, plain, slotName)
 	end
 end
 
-local function Socket_OnEnter(self)
+local ALWAYS_ENCHANTABLE = { HeadSlot = true, NeckSlot = true, ShoulderSlot = true, BackSlot = true, ChestSlot = true, WristSlot = true, HandsSlot = true, LegsSlot = true, FeetSlot = true, MainHandSlot = true }
+local ENCHANTABLE_OFFHAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_2HWEAPON = true }
+
+local function HasProfession(name, skillLine)
+	-- Separate primary and secondary professions can leave holes in this list.
+	for _, index in pairs({ GetProfessions() }) do
+		local title, _, _, _, _, _, id = GetProfessionInfo(index)
+		if (skillLine and id == skillLine) or (title and title == name) then return true end
+	end
+	return false
+end
+
+local function CanEnchant(slotName, link, unit)
+	if ALWAYS_ENCHANTABLE[slotName] then return true end
+	if slotName == "SecondaryHandSlot" then return ENCHANTABLE_OFFHAND[select(9, GetItemInfo(link))] end
+	if slotName == "Finger0Slot" or slotName == "Finger1Slot" then return unit == "player" and HasProfession("Наложение чар", 333) end
+end
+
+local RUNE_SPELLS = { 53344, 53343, 53341, 53331, 53342, 53323, 54447, 54446, 62158, 70164 }
+local function GetRuneStats(name)
+	for _, spellID in ipairs(RUNE_SPELLS) do
+		if GetSpellInfo(spellID) == name then
+			local tooltip = E.ScanTooltip
+			tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+			tooltip:SetHyperlink("spell:"..spellID)
+
+			local stats
+			for index = 1, tooltip:NumLines() do
+				local text = _G["ElvUI_ScanTooltipTextLeft"..index]:GetText() or ""
+				if find(text, "^Гравировка") then
+					stats = strmatch(text, "^(.-%.)%s") or text
+					break
+				end
+			end
+
+			tooltip:Hide()
+			return stats
+		end
+	end
+end
+
+-- Reborn exposes the enchant text on the equipped item, but not the full item cache.
+local function Enchant_OnEnter(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 
-	local isPlayer = self.unit == "player"
-	if self.gemLink then
-		GameTooltip:SetHyperlink(self.gemLink)
-		if isPlayer and self.canRemove then
-			GameTooltip:AddLine(L["<Click to extract the gem>"], 0, .8, 1)
+	local text = self.enchantText
+	if text and not find(text, "%d") then
+		local name = gsub(gsub(text, "^Зачарование:%s*", ""), "^Зачаровано:%s*", "")
+		text = GetRuneStats(name) or text
+	end
+
+	if self.illusionText then
+		GameTooltip:SetText(self.illusionText, 1, .5, 1, 1, true)
+		if text then
+			GameTooltip:AddLine(text, .1, 1, .1, true)
 		end
-	elseif self.isEmpty then
-		GameTooltip:SetText(self.lineText, 1, 1, 1)
-		if isPlayer then
-			GameTooltip:AddLine(L["<Click to insert a black diamond>"], 0, .8, 1)
-		end
-	else
-		GameTooltip:SetText(L["Gem data unavailable"], .6, .6, .6)
+	elseif text then
+		GameTooltip:SetText(text, .1, 1, .1, 1, true)
+	end
+
+	if self.pending then
+		GameTooltip:AddLine(_G.RETRIEVING_ITEM_INFO, .7, .7, .7)
+	elseif not text then
+		GameTooltip:AddLine(L["Not enchanted"], 1, .2, .2)
 	end
 
 	GameTooltip:Show()
+end
+
+local TABLET_SLOTS = { ShoulderSlot = 1, ChestSlot = 2, WristSlot = 3, LegsSlot = 4, NeckSlot = 5 }
+local TABLET_SPECS = {
+	WARRIOR = { "arms", "fury", "protection" },
+	PALADIN = { "holy", "protection", "retribution" },
+	HUNTER = { "beastmastery", "marksman", "survival" },
+	ROGUE = { "assasinate", "combat", "subtlety" },
+	PRIEST = { "discipline", "holy", "shadow" },
+	DEATHKNIGHT = { "blood", "frost", "unholy" },
+	SHAMAN = { "elemental", "enhancement", "restoration" },
+	MAGE = { "arcane", "fire", "frost" },
+	WARLOCK = { "affliction", "demonology", "destruction" },
+	DRUID = { "moonkin", "feral", "restoration" },
+}
+local TABLET_RARITY = { ["Необычное"] = 2, ["Редкое"] = 3, ["Эпическое"] = 4 }
+local TABLET_SPELL_FIRST, TABLET_SPELL_LAST = 381000, 382700
+local tabletIcons, tabletCatalog, tabletByName, emptyTabletIcon
+local function LoadTablets()
+	if tabletIcons then return end
+	tabletIcons, tabletCatalog, tabletByName = {}, {}, {}
+	for spellID = TABLET_SPELL_FIRST, TABLET_SPELL_LAST do
+		local spellName, rank, icon = GetSpellInfo(spellID)
+		local class, spec, slot
+		if spellName and type(icon) == "string" then class, spec, slot = strmatch(lower(icon), "_tablets_(%a+)_(%a+)_(%d)") end
+		if class then
+			local key = class.."_"..spec.."_"..slot
+			local name = gsub(spellName, "%s*%b()$", "")
+			tabletIcons[name] = icon
+			emptyTabletIcon = emptyTabletIcon or icon
+			if rank and rank ~= "" then
+				local entry = tabletCatalog[key]
+				if not entry then
+					entry = { name = name, icon = icon, spells = {} }
+					tabletCatalog[key] = entry
+					tabletByName[name] = entry
+				end
+				entry.spells[#entry.spells + 1] = spellID
+			end
+		end
+	end
+end
+
+local ETHNOGRAPHY_SPELL = 382308
+local function HasEthnography()
+	return IsSpellKnown(ETHNOGRAPHY_SPELL) or HasProfession(GetSpellInfo(ETHNOGRAPHY_SPELL) or "Этнография")
+end
+
+local function GetTabletIcon(name)
+	LoadTablets()
+	return tabletIcons[name]
+end
+
+local function GetTabletSuggestion(unit, slotName)
+	local slot = TABLET_SLOTS[slotName]
+	local _, classFile = UnitClass(unit)
+	local specs = slot and classFile and TABLET_SPECS[classFile]
+	if not specs then return end
+
+	local best, bestPoints = nil, 0
+	local inspect = unit ~= "player"
+	for tab = 1, math.min(#specs, GetNumTalentTabs(inspect) or 0) do
+		local _, _, points = GetTalentTabInfo(tab, inspect)
+		if points and points > bestPoints then best, bestPoints = tab, points end
+	end
+	if not best then return nil, true end
+
+	LoadTablets()
+	return tabletCatalog[lower(classFile).."_"..specs[best].."_"..slot]
+end
+
+local function GetTabletRanks(entry)
+	if entry.ranks then return entry.ranks end
+
+	local ranks, tooltip = {}, E.ScanTooltip
+	for _, spellID in ipairs(entry.spells) do
+		tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+		tooltip:SetHyperlink("spell:"..spellID)
+		local lines, recipe = {}, false
+		for line = 2, tooltip:NumLines() do
+			local text = _G["ElvUI_ScanTooltipTextLeft"..line]:GetText()
+			if text and find(text, "Реагенты", 1, true) then recipe = true break end
+			if text and text ~= "" then lines[#lines + 1] = text end
+		end
+		tooltip:Hide()
+		local _, rank = GetSpellInfo(spellID)
+		if rank and rank ~= "" and not recipe and #lines > 0 then
+			ranks[#ranks + 1] = { rank = rank, text = table.concat(lines, "\n") }
+		end
+	end
+
+	if #ranks > 0 then entry.ranks = ranks end
+	return ranks
+end
+
+local function GetTabletDescription(entry)
+	local ranks = GetTabletRanks(entry)
+	return ranks[#ranks] and ranks[#ranks].text or ""
+end
+
+local function RarityHex(rank)
+	local r, g, b = E:GetItemQualityColor(TABLET_RARITY[rank] or 1)
+	return string.format("|cff%02x%02x%02x", r * 255, g * 255, b * 255)
+end
+
+local function AddTabletRarities(entry)
+	local ranks = GetTabletRanks(entry)
+	if #ranks == 0 then return end
+
+	local numbers, legend = {}, {}
+	for index, rank in ipairs(ranks) do
+		local list = {}
+		for number in string.gmatch(StripColor(rank.text), "%d+[%.,]?%d*") do list[#list + 1] = number end
+		numbers[index] = list
+		legend[index] = RarityHex(rank.rank)..rank.rank.."|r"
+	end
+
+	local position = 0
+	local text = gsub(StripColor(ranks[#ranks].text), "%d+[%.,]?%d*", function(number)
+		position = position + 1
+		local same = true
+		for index = 1, #numbers do
+			if numbers[index][position] ~= number then same = false end
+		end
+		if same then return number end
+
+		local values = {}
+		for index, rank in ipairs(ranks) do
+			values[index] = RarityHex(rank.rank)..(numbers[index][position] or "?").."|r"
+		end
+		return table.concat(values, " / ")
+	end)
+
+	GameTooltip:AddLine(table.concat(legend, " / "), 1, 1, 1)
+	GameTooltip:AddLine(text, 1, 1, 1, true)
+end
+
+local function Tablet_OnEnter(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	local entry = self.entry or self.suggestion
+	if entry and IsShiftKeyDown() then
+		GameTooltip:SetText(entry.name, 1, 1, 1)
+		AddTabletRarities(entry)
+	elseif self.title then
+		GameTooltip:SetText(self.title, 1, 1, 1)
+		if self.text ~= "" then
+			GameTooltip:AddLine(self.text, 1, 1, 1, true)
+		end
+	elseif self.suggestion then
+		GameTooltip:SetText(self.suggestion.name, .6, .6, .6)
+		local description = GetTabletDescription(self.suggestion)
+		if description ~= "" then
+			GameTooltip:AddLine(description, .6, .6, .6, true)
+		end
+		GameTooltip:AddLine(L["No ethnography"], 1, .2, .2)
+	else
+		GameTooltip:SetText(L["Ethnography"], 1, 1, 1)
+		GameTooltip:AddLine(L["No ethnography"], 1, .2, .2)
+	end
+	if entry and not IsShiftKeyDown() then
+		GameTooltip:AddLine(L["<Shift: compare rarities>"], .5, .5, .5)
+	end
+	GameTooltip:Show()
+	self:RegisterEvent("MODIFIER_STATE_CHANGED")
+end
+
+local function Tablet_OnEvent(self)
+	if GameTooltip:IsOwned(self) then
+		Tablet_OnEnter(self)
+	else
+		self:UnregisterEvent("MODIFIER_STATE_CHANGED")
+	end
+end
+
+local function Tablet_OnLeave(self)
+	self:UnregisterEvent("MODIFIER_STATE_CHANGED")
+	if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function ScanEnchantLine(state, line, plain, showTablets)
+	if showTablets and not state.tabletIcon then
+		local name = strmatch(plain, "^(.-) %(")
+		local icon = name and GetTabletIcon(name)
+		if icon then
+			state.tabletIcon, state.tabletName = icon, name
+			state.tabletTitle, state.tabletText = strmatch(line:GetText(), "^([^\n]*)\n?(.*)$")
+			state.tabletText = gsub(gsub(state.tabletText, "|r$", ""), "%s*|T[^|]+|t%s*$", "")
+			return
+		end
+	end
+
+	local low = utf8lower(plain)
+	if not state.illusion and find(low, "^иллюзия:") then
+		state.illusion = plain
+	elseif not state.enchant and (find(low, "^зачарование:") or find(low, "^зачаровано:")) then
+		state.enchant = plain
+	end
+end
+
+local ENCHANT_PROBE_LINK = "item:6948:"
+local enchantLines = {}
+local function GetEnchantLine(enchantID)
+	local cached = enchantLines[enchantID]
+	if cached then return cached end
+
+	local tooltip = E.ScanTooltip
+	local base = {}
+	tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+	tooltip:SetHyperlink(ENCHANT_PROBE_LINK.."0")
+	for index = 1, tooltip:NumLines() do
+		local text = _G["ElvUI_ScanTooltipTextLeft"..index]:GetText()
+		if text then base[text] = true end
+	end
+	if not next(base) or base[_G.RETRIEVING_ITEM_INFO] then
+		tooltip:Hide()
+		return
+	end
+
+	tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+	tooltip:SetHyperlink(ENCHANT_PROBE_LINK..enchantID)
+	local numLines, line = tooltip:NumLines()
+	for index = 1, numLines do
+		local text = _G["ElvUI_ScanTooltipTextLeft"..index]:GetText()
+		if text and text ~= _G.RETRIEVING_ITEM_INFO and not base[text] then
+			line = StripColor(text)
+			break
+		end
+	end
+	tooltip:Hide()
+
+	if line then enchantLines[enchantID] = line end
+	return line
 end
 
 local function FindBlackDiamond(socketType)
 	local candidates
 	if socketType == "Meta" then
 		candidates = META_BLACK_DIAMONDS
-	elseif socketType == "Red" or socketType == "Yellow" or socketType == "Blue" or socketType == "Socket" then
+	elseif socketType == "Red" or socketType == "Yellow" or socketType == "Blue" or socketType == "Prismatic" then
 		candidates = BLACK_DIAMONDS
 	else
 		return
@@ -446,37 +735,83 @@ local function FindBlackDiamond(socketType)
 	return bestBag, bestSlot, bestID
 end
 
-local function Socket_OnClick(self)
-	if self.unit ~= "player" or GetCursorInfo() then return end
+local function CanOpenSocket(self)
+	return self.unit == "player" and self.equipmentGUID and not GetCursorInfo()
+		and not (_G.ItemSocketingFrame and _G.ItemSocketingFrame:IsShown()) and not GetSocketItemGUID()
+		and GetInventoryItemGUID("player", self.inventorySlot) == self.equipmentGUID
+		and GetInventoryItemLink("player", self.inventorySlot) == self.equipmentLink
+end
 
+local function Socket_OnEnter(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	if self.gemLink then
-		if self.canRemove then
-			SocketInventoryItem(self.inventorySlot)
-			C_ItemSocketInfo.RemoveGem(self.index)
-			CloseSocketInfo()
+		GameTooltip:SetHyperlink(self.gemLink)
+		if self.canRemove and CanOpenSocket(self) then
+			GameTooltip:AddLine(L["<Click to extract the gem>"], 0, .8, 1)
 		end
 	elseif self.isEmpty then
-		SocketInventoryItem(self.inventorySlot)
-		if GetExistingSocketLink(self.index) then return end
-
-		local bag, slot, itemID = FindBlackDiamond(GetSocketTypes(self.index))
-		if not bag then return end
-
-		PickupContainerItem(bag, slot)
-		local cursorType, cursorID = GetCursorInfo()
-		if cursorType ~= "item" or cursorID ~= itemID then return end
-
-		ClickSocketButton(self.index)
-		local link = GetNewSocketLink(self.index)
-		if link and tonumber(strmatch(link, "item:(%d+)")) == itemID then
-			AcceptSockets()
-			CloseSocketInfo()
-		else
-			cursorType, cursorID = GetCursorInfo()
-			if cursorType == "item" and cursorID == itemID then
-				ClearCursor()
-			end
+		GameTooltip:SetText(self.lineText, 1, 1, 1)
+		if CanOpenSocket(self) and FindBlackDiamond(self.socketType) then
+			GameTooltip:AddLine(L["<Click to insert a black diamond>"], 0, .8, 1)
 		end
+	else
+		GameTooltip:SetText(L["Gem data unavailable"], .6, .6, .6)
+	end
+	GameTooltip:Show()
+end
+
+local function ApplySocket(self, guid, bag, slot, itemID)
+	local count = GetNumSockets() or 0
+	if self.index > count then return end
+	for index = 1, count do
+		if GetNewSocketLink(index) or GetNewSocketInfo(index) then return end
+	end
+
+	local existing = GetExistingSocketLink(self.index)
+	if self.gemLink then
+		local gemID = existing and GetItemInfoInstant(existing)
+		if gemID and gemID == GetItemInfoInstant(self.gemLink) and C_ItemSocketInfo.CanRemoveGem(self.index) then
+			C_ItemSocketInfo.RemoveGem(self.index)
+		end
+		return
+	end
+
+	local socketType = GetSocketTypes(self.index)
+	if socketType == "Socket" then socketType = "Prismatic" end
+	local name, icon = GetExistingSocketInfo(self.index)
+	if existing or name or icon or socketType ~= self.socketType or GetCursorInfo() then return end
+	if GetContainerItemID(bag, slot) ~= itemID then return end
+
+	PickupContainerItem(bag, slot)
+	local cursorType, cursorID = GetCursorInfo()
+	if cursorType ~= "item" or cursorID ~= itemID then return end
+
+	ClickSocketButton(self.index)
+	local link = GetNewSocketLink(self.index)
+	if link and tonumber(strmatch(link, "item:(%d+)")) == itemID and GetSocketItemGUID() == guid and not GetExistingSocketLink(self.index) then
+		AcceptSockets()
+	else
+		cursorType, cursorID = GetCursorInfo()
+		if cursorType == "item" and cursorID == itemID then ClearCursor() end
+	end
+end
+
+local function Socket_OnClick(self)
+	if not CanOpenSocket(self) then return end
+	local guid = self.equipmentGUID
+
+	local bag, slot, itemID
+	if self.isEmpty then
+		bag, slot, itemID = FindBlackDiamond(self.socketType)
+		if not bag then return end
+	elseif not (self.gemLink and self.canRemove) then
+		return
+	end
+
+	SocketInventoryItem(self.inventorySlot)
+	if GetSocketItemGUID() == guid then
+		ApplySocket(self, guid, bag, slot, itemID)
+		if GetSocketItemGUID() == guid then CloseSocketInfo() end
 	end
 end
 
@@ -494,32 +829,102 @@ local function CreateSocket(info, index)
 	return socket
 end
 
+local function Enchant_OnLeave(self)
+	if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function CreateEnchantButton(info)
+	local button = CreateFrame("Button", nil, info)
+	button:SetTemplate("Default", nil, nil, true)
+	button:SetScript("OnEnter", Enchant_OnEnter)
+	button:SetScript("OnLeave", Enchant_OnLeave)
+	button:SetScript("OnHide", Enchant_OnLeave)
+	button:Hide()
+
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetTexture("Interface\\Icons\\INV_Scroll_03")
+	button.Icon:SetTexCoord(unpack(E.TexCoords))
+
+	return button
+end
+
+local function CreateTabletButton(info)
+	local button = CreateFrame("Button", nil, info)
+	button:SetTemplate("Default", nil, nil, true)
+	button:SetScript("OnEnter", Tablet_OnEnter)
+	button:SetScript("OnEvent", Tablet_OnEvent)
+	button:SetScript("OnLeave", Tablet_OnLeave)
+	button:SetScript("OnHide", Tablet_OnLeave)
+	button:Hide()
+
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetTexCoord(unpack(E.TexCoords))
+
+	return button
+end
+
+local INFO_ICONS = { { "enchantIcon", "enchant" }, { "tablet", "tablet" } }
+local WEAPON_ROW_ALIGN = { MainHandSlot = "RIGHT", SecondaryHandSlot = "", RangedSlot = "LEFT" }
+
+local function CountInfoIcons(info)
+	local count = 0
+	for _, entry in ipairs(INFO_ICONS) do
+		if info[entry[1]]:IsShown() then count = count + 1 end
+	end
+	return count
+end
+
 local function PlaceSocketRow(info, numSockets)
 	local slotFrame, anchor, row = info:GetParent(), info.anchor, info.socketRow
 	local db = E.db.general.characterInfo
 	local position = db.socketPosition or "default"
+	local weaponAlign = position == "default" and WEAPON_ROW_ALIGN[info.slotName]
 	if position == "default" then position = "BOTTOMLEFT" end
 	local x, y = db.socketXOffset or 0, db.socketYOffset or 0
+	local numIcons = CountInfoIcons(info)
+	local lead = info.iconsInline and numIcons or 0
 
 	local size, step, pixel = GetSocketSize(row)
 
 	row:ClearAllPoints()
-	row:SetSize(math.max(numSockets, 1) * step - pixel, size)
+	row:SetSize(math.max(numSockets + lead, 1) * step - pixel, size)
+
+	local side, sign = "LEFT", 1
+	if anchor == "LEFT" then side, sign = "RIGHT", -1 end
 
 	for index, socket in ipairs(info.slots) do
-		local offset = (index - 1) * step
 		socket:SetSize(size, size)
 		socket.Icon:SetInside(socket, pixel, pixel, nil, true)
 		socket:ClearAllPoints()
-		if anchor == "LEFT" then
-			socket:SetPoint("RIGHT", row, "RIGHT", -offset, 0)
+		socket:SetPoint(side, row, side, sign * (index - 1 + lead) * step, 0)
+	end
+
+	local lineY, iconIndex = 0, 0
+	if not info.iconsInline then
+		if anchor == "TOP" then
+			iconIndex = info.slotName == "RangedSlot" and numSockets or -numIcons
 		else
-			socket:SetPoint("LEFT", row, "LEFT", offset, 0)
+			lineY = step
+		end
+	end
+	for _, entry in ipairs(INFO_ICONS) do
+		local icon, key = info[entry[1]], entry[2]
+		icon:SetSize(size, size)
+		icon.Icon:SetInside(icon, pixel, pixel, nil, true)
+		icon:ClearAllPoints()
+		if icon:IsShown() then
+			local iconPosition, iconX, iconY = db[key.."Position"] or "default", db[key.."XOffset"] or 0, db[key.."YOffset"] or 0
+			if iconPosition ~= "default" then
+				icon:SetPoint(iconPosition, slotFrame, iconX, iconY)
+			else
+				icon:SetPoint(side, row, side, iconX + sign * iconIndex * step, lineY + iconY)
+				iconIndex = iconIndex + 1
+			end
 		end
 	end
 
 	if anchor == "TOP" then
-		local h = string.find(position, "LEFT") and "LEFT" or string.find(position, "RIGHT") and "RIGHT" or ""
+		local h = weaponAlign or string.find(position, "LEFT") and "LEFT" or string.find(position, "RIGHT") and "RIGHT" or ""
 		SetSocketRowPoint(row, "TOP"..h, slotFrame, "BOTTOM"..h, x, -pixel + y)
 	else
 		local v = string.find(position, "TOP") and "TOP" or string.find(position, "BOTTOM") and "BOTTOM" or ""
@@ -601,6 +1006,8 @@ local function CreateSocketInfo(slotFrame, anchor, slotName)
 	info.enchant:SetTextColor(0.1, 1, 0.1)
 	info.enchant:SetWordWrap(false)
 	info.enchant:SetWidth(220)
+	info.enchantIcon = CreateEnchantButton(info)
+	info.tablet = CreateTabletButton(info)
 
 	for index = 1, MAX_DISPLAYED_SOCKETS do
 		info.slots[index] = CreateSocket(info, index)
@@ -618,6 +1025,7 @@ local function SetGemSocket(socket, gemLink, texture)
 	end
 
 	socket.isEmpty = nil
+	socket.socketType = nil
 	socket.gemLink = gemLink
 	socket.lineText = nil
 	socket.canRemove = gemLink and quality == 5
@@ -637,22 +1045,16 @@ local function SetGemSocket(socket, gemLink, texture)
 	return texture ~= nil and quality ~= nil
 end
 
-local function SetEmptySocket(socket, name, color, texture)
+local function SetEmptySocket(socket, empty)
 	socket.isEmpty = true
+	socket.socketType = empty.socketType
 	socket.gemLink = nil
-	socket.lineText = name
+	socket.lineText = empty.name
 	socket.canRemove = nil
 
-	if texture then
-		socket.Icon:SetTexture(texture)
-		socket.Icon:SetTexCoord(0, 1, 0, 1)
-		socket.Icon:SetVertexColor(1, 1, 1, 1)
-	else
-		socket.Icon:SetTexture(E.Media.Textures.NormTex2)
-		socket.Icon:SetTexCoord(0, 1, 0, 1)
-		socket.Icon:SetVertexColor(unpack(color))
-	end
-
+	socket.Icon:SetTexture(empty.texture)
+	socket.Icon:SetTexCoord(0, 1, 0, 1)
+	socket.Icon:SetVertexColor(1, 1, 1, 1)
 	socket:Show()
 end
 
@@ -660,19 +1062,24 @@ local function UpdateSocketInfoStyle(info, db)
 	local parent = info:GetParent()
 	local width, left, bottom = parent:GetWidth(), parent:GetLeft(), parent:GetBottom()
 	local pixel = E:PixelSize(1, info.socketRow)
+	local icons = (info.enchantIcon:IsShown() and 4 or 0) + (info.tablet:IsShown() and 2 or 0) + (info.iconsInline and 1 or 0)
 	if info.layoutPixel ~= pixel or info.layoutLeft ~= left or info.layoutBottom ~= bottom or
-		info.layoutSockets ~= info.numSockets or info.layoutWidth ~= width or
+		info.layoutSockets ~= info.numSockets or info.layoutWidth ~= width or info.layoutIcons ~= icons or
 		info.layoutSize ~= db.socketSize or info.layoutPosition ~= db.socketPosition or
 		info.layoutX ~= db.socketXOffset or info.layoutY ~= db.socketYOffset or
 		info.layoutEnchantPosition ~= db.enchantPosition or
-		info.layoutEnchantX ~= db.enchantXOffset or info.layoutEnchantY ~= db.enchantYOffset then
+		info.layoutEnchantX ~= db.enchantXOffset or info.layoutEnchantY ~= db.enchantYOffset or
+		info.layoutTabletPosition ~= db.tabletPosition or
+		info.layoutTabletX ~= db.tabletXOffset or info.layoutTabletY ~= db.tabletYOffset then
 		ApplySocketInfoLayout(info)
 		info.layoutPixel, info.layoutLeft, info.layoutBottom = pixel, left, bottom
-		info.layoutSockets, info.layoutWidth = info.numSockets, width
+		info.layoutSockets, info.layoutWidth, info.layoutIcons = info.numSockets, width, icons
 		info.layoutSize, info.layoutPosition = db.socketSize, db.socketPosition
 		info.layoutX, info.layoutY = db.socketXOffset, db.socketYOffset
 		info.layoutEnchantPosition = db.enchantPosition
 		info.layoutEnchantX, info.layoutEnchantY = db.enchantXOffset, db.enchantYOffset
+		info.layoutTabletPosition = db.tabletPosition
+		info.layoutTabletX, info.layoutTabletY = db.tabletXOffset, db.tabletYOffset
 	end
 
 	local font = LSM:Fetch("font", db.enchantFont or "Expressway")
@@ -691,16 +1098,57 @@ hooksecurefunc(E, "UpdateFrameTemplates", function()
 	end
 end)
 
-local gemTextures, emptyNames, emptyColors, emptyTextures = {}, {}, {}, {}
+local socketRetries = {}
+
+function S:RetrySocketInfo(key, attempts, delay, callback)
+	local state = socketRetries[key]
+	if not state then
+		state = { attempt = 0 }
+		socketRetries[key] = state
+	end
+
+	if state.timer then E:CancelTimer(state.timer) end
+
+	state.attempt = state.attempt + 1
+
+	if callback() and state.attempt < attempts then
+		state.timer = E:ScheduleTimer(function()
+			state.timer = nil
+			S:RetrySocketInfo(key, attempts, delay, callback)
+		end, delay)
+	else
+		socketRetries[key] = nil
+	end
+end
+
+function S:ResetSocketRetry(key)
+	local state = socketRetries[key]
+	if state and state.timer then E:CancelTimer(state.timer) end
+	socketRetries[key] = nil
+end
+
+function S:UpdateEquipmentIcon(button, item)
+	local icon = button.equipmentIcon
+	if not icon or not item then return end
+	local texture = select(5, GetItemInfoInstant(item))
+	if not texture then texture = select(10, GetItemInfo(item)) end
+	if texture and icon:GetTexture() ~= texture then icon:SetTexture(texture) end
+end
+
+local gemTextures, emptySockets = {}, {}
 function S:HandleSirusEquipmentSocketInfo(slotFrame, inventorySlot, anchor, slotName, unit)
 	local hasUnknown
 	if not slotFrame or not inventorySlot then return end
 	unit = unit or "player"
 
 	local db = E.db.general.characterInfo
-	local showGems, showEnchants = db.showGems, db.showEnchants and unit == "player"
+	local showForUnit = unit == "player" or db.showOnInspect
+	local showGems, showEnchants = db.showGems, db.showEnchants and showForUnit
+	local iconStyle = db.enchantStyle == "ICON"
+	local showTablets = db.showTablets and showForUnit and TABLET_SLOTS[slotName]
+	local scanIcons = (showEnchants and iconStyle) or showTablets
 	local info = slotFrame.sirusSocketInfo
-	if not showGems and not showEnchants then
+	if not showGems and not showEnchants and not showTablets then
 		if info then info:Hide() end
 		return
 	end
@@ -712,7 +1160,9 @@ function S:HandleSirusEquipmentSocketInfo(slotFrame, inventorySlot, anchor, slot
 	local link = GetInventoryItemLink(unit, inventorySlot)
 	local numSockets, enchantText = 0
 
-	if link and (showGems or showEnchants) then
+	local iconScan = {}
+	if link then
+		hasUnknown = not GetItemInfo(link)
 		local tooltip = E.ScanTooltip
 		tooltip:SetOwner(UIParent, "ANCHOR_NONE")
 		tooltip:SetInventoryItem(unit, inventorySlot)
@@ -729,26 +1179,30 @@ function S:HandleSirusEquipmentSocketInfo(slotFrame, inventorySlot, anchor, slot
 
 		for index = 1, tooltip:NumLines() do
 			local line = _G["ElvUI_ScanTooltipTextLeft"..index]
-			local text = line:GetText()
+			local text = line and line:GetText()
 			if text then
 				local plain = StripColor(text)
 				local normalized = utf8lower(plain)
-				local socketColor = showGems and SOCKET_COLORS[normalized]
-				if socketColor then
-					emptyNames[#emptyNames + 1] = plain
-					emptyColors[#emptyColors + 1] = socketColor
-					emptyTextures[#emptyTextures + 1] = EMPTY_SOCKET_TEXTURES[normalized]
-				elseif showEnchants and not enchantText then
-					enchantText = MatchEnchant(line, plain, normalized, slotName)
+				local empty = showGems and EMPTY_SOCKETS[normalized]
+				if empty then
+					emptySockets[#emptySockets + 1] = empty
+				else
+					if scanIcons then
+						ScanEnchantLine(iconScan, line, plain, showTablets)
+					end
+					if showEnchants and not iconStyle and not enchantText then
+						enchantText = MatchEnchant(line, plain, normalized, slotName)
+					end
 				end
 			end
-			if not showGems and enchantText then break end
+			if not showGems and not scanIcons and enchantText then break end
 		end
 
 		tooltip:Hide()
 
 		if showGems then
 			local nextTexture, nextEmpty = 1, 1
+			local equipmentGUID
 			for index = 1, MAX_DISPLAYED_SOCKETS do
 				local socket = info.slots[index]
 				local _, gemLink = GetItemGem(link, index)
@@ -758,8 +1212,8 @@ function S:HandleSirusEquipmentSocketInfo(slotFrame, inventorySlot, anchor, slot
 						hasUnknown = true
 					end
 					nextTexture = nextTexture + 1
-				elseif emptyNames[nextEmpty] then
-					SetEmptySocket(socket, emptyNames[nextEmpty], emptyColors[nextEmpty], emptyTextures[nextEmpty])
+				elseif emptySockets[nextEmpty] then
+					SetEmptySocket(socket, emptySockets[nextEmpty])
 					nextEmpty = nextEmpty + 1
 				else
 					break
@@ -767,29 +1221,80 @@ function S:HandleSirusEquipmentSocketInfo(slotFrame, inventorySlot, anchor, slot
 
 				socket.unit = unit
 				socket.inventorySlot = inventorySlot
+				if index == 1 and unit == "player" and GetInventoryItemGUID and GetSocketItemGUID then
+					equipmentGUID = GetInventoryItemGUID(unit, inventorySlot)
+					if not equipmentGUID then hasUnknown = true end
+				end
+				socket.equipmentGUID = equipmentGUID
+				socket.equipmentLink = link
 				numSockets = index
 			end
 		end
 
 		wipe(gemTextures)
-		wipe(emptyNames)
-		wipe(emptyColors)
-		wipe(emptyTextures)
+		wipe(emptySockets)
 	end
 
 	for index = numSockets + 1, MAX_DISPLAYED_SOCKETS do
 		info.slots[index]:Hide()
 	end
 
+	local enchantIcon = info.enchantIcon
+	local enchantID = link and tonumber(strmatch(link, "item:%d+:(%d+)")) or 0
+	local showEnchantIcon = showEnchants and iconStyle and link and (enchantID ~= 0 or CanEnchant(slotName, link, unit)) and true or false
+	if showEnchantIcon then
+		local line, illusion = iconScan.enchant or (enchantID ~= 0 and GetEnchantLine(enchantID) or nil), iconScan.illusion
+		if line and find(utf8lower(line), "^иллюзия:") then
+			illusion, line = illusion or line, iconScan.enchant
+		end
+		enchantIcon.pending = not line and not illusion and enchantID ~= 0
+		if enchantIcon.pending then hasUnknown = true end
+		local enchanted = line ~= nil or enchantIcon.pending
+		enchantIcon.enchantText = line
+		enchantIcon.illusionText = illusion
+		enchantIcon.Icon:SetDesaturated(not enchanted)
+		enchantIcon.Icon:SetAlpha(enchanted and 1 or .6)
+		if enchanted then
+			enchantIcon:SetBackdropBorderColor(unpack(E.media.bordercolor))
+		else
+			enchantIcon:SetBackdropBorderColor(1, 0, 0)
+		end
+	end
+	enchantIcon:SetShown(showEnchantIcon)
+
+	local tablet = info.tablet
+	local suggestTablet = showTablets and link and not iconScan.tabletIcon and unit == "player" and HasEthnography()
+	if suggestTablet then LoadTablets() end
+	local showTablet = iconScan.tabletIcon ~= nil or (suggestTablet and emptyTabletIcon ~= nil) or false
+	if showTablet then
+		if iconScan.tabletIcon then
+			tablet.Icon:SetTexture(iconScan.tabletIcon)
+			tablet.title, tablet.text, tablet.suggestion = iconScan.tabletTitle, iconScan.tabletText, nil
+			tablet.entry = tabletByName[iconScan.tabletName]
+			tablet:SetBackdropBorderColor(unpack(E.media.bordercolor))
+		else
+			local suggestion = GetTabletSuggestion(unit, slotName)
+			tablet.Icon:SetTexture(suggestion and suggestion.icon or emptyTabletIcon)
+			tablet.title, tablet.text, tablet.suggestion = nil, nil, suggestion
+			tablet.entry = nil
+			tablet:SetBackdropBorderColor(1, 0, 0)
+		end
+		tablet.Icon:SetDesaturated(not iconScan.tabletIcon)
+		tablet.Icon:SetAlpha(iconScan.tabletIcon and 1 or .6)
+	end
+	tablet:SetShown(showTablet)
+
+	local showIcons = CountInfoIcons(info) > 0
+	info.iconsInline = showIcons and (numSockets == 0 or (info.anchor == "TOP" and numSockets < MAX_DISPLAYED_SOCKETS))
 	info.numSockets = numSockets
 	UpdateSocketInfoStyle(info, db)
 
-	enchantText = enchantText and ShortenEnchantText(enchantText)
+	enchantText = not iconStyle and enchantText and ShortenEnchantText(enchantText) or nil
 	info.enchant:SetText(enchantText)
 	info.enchant:SetShown(enchantText ~= nil)
-	info:SetShown(numSockets > 0 or enchantText ~= nil)
+	info:SetShown(numSockets > 0 or enchantText ~= nil or showIcons)
 
-	return hasUnknown
+	return hasUnknown, link
 end
 
 function S:UpdateBlackDiamondHighlight(slotFrame, link)
@@ -814,6 +1319,82 @@ function S:UpdateBlackDiamondHighlight(slotFrame, link)
 	end
 
 	if glow then glow:Hide() end
+end
+
+function S:UpdateEquipmentGradient(slotFrame, slotName, quality)
+	if not slotFrame then return end
+
+	local anchor = S.EquipmentSlotAnchors[slotName]
+	local gradient = slotFrame.QualityGradient
+	if not E.db.general.characterInfo.gearGradient or not quality or (anchor ~= "LEFT" and anchor ~= "RIGHT") then
+		if gradient then gradient:Hide() end
+		return
+	end
+
+	if not gradient then
+		gradient = slotFrame:CreateTexture(nil, "BACKGROUND")
+		gradient:Size(132, 41)
+		gradient:SetTexture(E.Media.Textures.Gradation)
+		if anchor == "RIGHT" then
+			gradient:SetPoint("LEFT", slotFrame, "LEFT")
+		else
+			gradient:SetPoint("RIGHT", slotFrame, "RIGHT")
+			gradient:SetTexCoord(1, 0, 0, 1)
+		end
+		slotFrame.QualityGradient = gradient
+	end
+
+	gradient:SetVertexColor(E:GetItemQualityColor(quality))
+	gradient:Show()
+end
+
+local ARMORY_PATH = [[Interface\AddOns\ElvUI\Core\Media\Textures\Armory\]]
+local armoryClasses = {
+	WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true,
+	DEATHKNIGHT = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
+}
+local modelBackgrounds = {
+	Space = ARMORY_PATH.."Space",
+	Castle = ARMORY_PATH.."Castle",
+	["Alliance-text"] = ARMORY_PATH.."Alliance-text",
+	["Horde-text"] = ARMORY_PATH.."Horde-text",
+	["Arena-bliz"] = [[Interface\PVPFrame\PvpBg-NagrandArena-ToastBG]],
+	fxpw = ARMORY_PATH.."FXPW",
+}
+local modelBackgroundParts = { "BackgroundTopLeft", "BackgroundTopRight", "BackgroundBotLeft", "BackgroundBotRight" }
+
+function S:UpdateModelBackground(model, unit)
+	local overlay = model and model.BackgroundOverlay
+	if not overlay then return end
+
+	local db = E.db.general.characterInfo
+	local choice, texture = db.modelBackground
+	if choice == "CUSTOM" then
+		texture = db.modelBackgroundCustom
+	elseif choice == "CLASS" then
+		local _, class = UnitClass(unit or "player")
+		if armoryClasses[class] then texture = ARMORY_PATH..class end
+	else
+		texture = modelBackgrounds[choice]
+	end
+
+	-- Keep the native race-specific texture, alpha and desaturation intact.
+	local showCustom = texture and texture ~= ""
+	local showDefault = not showCustom and choice ~= "HIDE"
+	for _, key in ipairs(modelBackgroundParts) do
+		if model[key] then model[key]:SetShown(showDefault) end
+	end
+	overlay:SetShown(showDefault)
+	if showCustom then
+		if not model.elvBackground then
+			model.elvBackground = model:CreateTexture(nil, "BORDER")
+			model.elvBackground:SetAllPoints(overlay)
+		end
+		model.elvBackground:SetTexture(texture)
+		model.elvBackground:Show()
+	elseif model.elvBackground then
+		model.elvBackground:Hide()
+	end
 end
 
 function S:HandleSirusScrollFrame(scrollFrame, createBackdrop)
@@ -849,6 +1430,8 @@ function S:HandleSirusTab(tab, previousTab)
 		tab:ClearAllPoints()
 		tab:Point("TOPLEFT", previousTab, "TOPRIGHT", 2, 0)
 	end
+
+	S:UpdateTabSelected(tab, S:IsTabSelected(tab))
 end
 
 function S:HandleSirusTabFlow(tabs, onUpdate)
@@ -880,6 +1463,10 @@ function S:HandleSirusTabFlow(tabs, onUpdate)
 	Reflow()
 end
 
+local function UpdateTabSystemSelected(tab, selected)
+	S:UpdateTabSelected(tab, selected)
+end
+
 function S:HandleSirusTabSystem(tabSystem)
 	if not tabSystem then return end
 
@@ -898,6 +1485,11 @@ function S:HandleSirusTabSystem(tabSystem)
 			if tab.backdrop then
 				tab.backdrop:Point("TOPLEFT", 3, -3)
 				tab.backdrop:Point("BOTTOMRIGHT", -3, 1)
+			end
+
+			if tab.SetTabSelected then
+				hooksecurefunc(tab, "SetTabSelected", UpdateTabSystemSelected)
+				S:UpdateTabSelected(tab, tab.isSelected)
 			end
 
 			tab.isSkinned = true
@@ -961,6 +1553,35 @@ function S:HandleSirusStatusBar(statusBar)
 	return statusBar
 end
 
+function S:HandleSirusTutorialButton(btn)
+	if not btn then
+		return
+	end
+	if btn.backdrop then
+		btn.backdrop:Hide()
+	end
+	local icon = btn.HelpI or btn.I
+	if icon then
+		icon:SetAllPoints(btn)
+		icon:SetDrawLayer("ARTWORK")
+		icon:SetVertexColor(1, 1, 1)
+	end
+	local ht = (btn.GetHighlightTexture and btn:GetHighlightTexture()) or btn.HighlightTexture
+	if not ht then
+		ht = btn:CreateTexture(nil, "HIGHLIGHT")
+		ht:SetAllPoints(btn)
+		btn.HighlightTexture = ht
+	end
+	if btn.Ring then
+		btn.Ring:SetAlpha(0)
+		ht:SetAllPoints(btn)
+	end
+	S:HandleButtonHighlight(ht, 1, 1, 1, 0.25)
+	if btn.SetHitRectInsets then
+		btn:SetHitRectInsets(4, 4, 4, 4)
+	end
+end
+
 function S:HandleSirusCollapseToggle(button, size)
 	if not button then return end
 
@@ -999,6 +1620,13 @@ function S:HandleSirusSearchRow(searchBox, filterButton)
 		filterButton:StripTextures(true)
 		S:HandleButton(filterButton)
 
+		local reset = filterButton.ResetButton
+		if reset then
+			S:HandleCloseButton(reset)
+			reset:Size(16)
+			reset:SetHitRectInsets(0, 0, 0, 0)
+		end
+
 		local height = searchBox and searchBox:GetHeight()
 		if height and height > 0 then
 			filterButton:SetHeight(height)
@@ -1017,7 +1645,7 @@ function S:HandleSirusScrollBar(scrollBar)
 
 	if scrollBar.Track and scrollBar.Track.Thumb and not scrollBar.GetThumbTexture then
 		local track = scrollBar.Track
-		track:StripTextures()
+		track:StripTextures(true)
 		track:CreateBackdrop("Transparent")
 		if track.backdrop then
 			track.backdrop:ClearAllPoints()
@@ -1026,8 +1654,8 @@ function S:HandleSirusScrollBar(scrollBar)
 		end
 
 		local thumb = track.Thumb
-		thumb:StripTextures(nil, true)
-		thumb:CreateBackdrop(nil, true, true, nil, nil, nil, nil, nil, (scrollBar:GetFrameLevel() or 0) + 1)
+		thumb:StripTextures()
+		thumb:CreateBackdrop(nil, true, true, nil, nil, nil, nil, nil, thumb:GetFrameLevel())
 		if thumb.backdrop then
 			thumb.backdrop:ClearAllPoints()
 			thumb.backdrop:SetPoint("TOPLEFT", thumb, "TOPLEFT", 0, 0)
@@ -1058,6 +1686,17 @@ function S:HandleSirusScrollBar(scrollBar)
 	end
 
 	S:HandleScrollBar(scrollBar)
+	if scrollBar.GetOrientation and scrollBar:GetOrientation() == "HORIZONTAL" then
+		local name = scrollBar:GetName()
+		for direction, key in next, { left = "ScrollLeftButton", right = "ScrollRightButton" } do
+			local button = scrollBar[key] or (name and _G[name..key])
+			if button then
+				S:HandleNextPrevButton(button, direction)
+				button:Size(12)
+			end
+		end
+		return
+	end
 
 	scrollBar:SetWidth(8)
 	local thumb = scrollBar.GetThumbTexture and scrollBar:GetThumbTexture()
@@ -1104,43 +1743,60 @@ function S:HandleSirusNavBar(navBar)
 	navBar:StripTextures()
 	if navBar.overlay then navBar.overlay:StripTextures() end
 
+	local function SkinArrow(arrow)
+		if not arrow or arrow.elvArrowSkinned then return end
+		arrow.elvArrowSkinned = true
+
+		local function HideClientState()
+			for _, key in next, { "NormalTexture", "PushedTexture", "HighlightTexture" } do
+				local texture = arrow[key]
+				if texture then texture:SetAlpha(0) end
+			end
+		end
+
+		HideClientState()
+
+		if arrow.Art then
+			arrow.Art:SetVertexColor(1, 1, 1)
+
+			arrow:HookScript("OnEnter", function()
+				HideClientState()
+				arrow.Art:SetVertexColor(1, 0.82, 0)
+			end)
+
+			arrow:HookScript("OnLeave", function()
+				arrow.Art:SetVertexColor(1, 1, 1)
+			end)
+		end
+	end
+
 	local function SkinButton(button)
 		if not button or button.isSkinned then return end
 		S:HandleButton(button, true)
 		S:ApplyElvUIFont(button)
 		button.xoffset = 1
 
-		local arrow = button.MenuArrowButton
-		if arrow then
-			if arrow.NormalTexture then arrow.NormalTexture:Hide() end
-			if arrow.PushedTexture then arrow.PushedTexture:Hide() end
-			if arrow.HighlightTexture then arrow.HighlightTexture:Hide() end
-
-			if arrow.Art then
-				arrow.Art:SetVertexColor(1, 1, 1)
-				arrow:HookScript("OnEnter", function(self)
-					if self.Art then self.Art:SetVertexColor(1, 0.82, 0) end
-				end)
-				arrow:HookScript("OnLeave", function(self)
-					if self.Art then self.Art:SetVertexColor(1, 1, 1) end
-				end)
-			end
-		end
+		SkinArrow(button.MenuArrowButton)
 
 		button.isSkinned = true
 	end
 
-	SkinButton(navBar.home)
+	local function SkinButtons()
+		SkinButton(navBar.home)
 
-	if navBar.navList then
-		for _, button in ipairs(navBar.navList) do
-			SkinButton(button)
+		if navBar.navList then
+			for _, button in ipairs(navBar.navList) do
+				SkinButton(button)
+			end
 		end
 	end
 
+	SkinButtons()
+	navBar:HookScript("OnShow", SkinButtons)
+
 	if _G.NavBar_AddButton then
 		hooksecurefunc("NavBar_AddButton", function(self)
-			if self ~= navBar then return end
+			if self ~= navBar or not self.navList then return end
 			SkinButton(self.navList[#self.navList])
 		end)
 	end

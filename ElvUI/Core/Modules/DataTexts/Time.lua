@@ -174,7 +174,8 @@ local function OnEnter()
 			local isDungeon = difficulty == 2
 			if isRaid or isDungeon then
 				local sortName = name..difficulty
-				local difficultyLetter = difficultyTag[difficulty] or ''
+				local _, _, heroic = GetDifficultyInfo(difficulty)
+				local difficultyLetter = difficultyTag[heroic and 2 or 1]
 				local icon = GetInstanceIcon(i, name)
 				local buttonImg = icon and format('|T%s:20:20:0:0:96:96:0:64:0:64|t ', icon) or unknownIcon
 

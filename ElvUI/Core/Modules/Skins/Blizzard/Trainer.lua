@@ -13,8 +13,7 @@ local function SkinSkillButton(button)
 	button.icon:SetTexCoords()
 	button.icon:SetParent(button.backdrop)
 
-	button.selectedTex:SetTexture(1, 1, 1, 0.3)
-	button.selectedTex:SetInside()
+	S:HandleSelectedTexture(button.selectedTex)
 end
 
 local function LoadSkin()

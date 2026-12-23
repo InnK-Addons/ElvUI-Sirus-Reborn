@@ -346,70 +346,7 @@ do
 	E.GetSpecializationInfoByID = GetSpecializationInfoByID
 end
 
-do
-	local wipe = wipe
-	local GetItemInfo = GetItemInfo
-	local GetItemInfoInstant = GetItemInfoInstant
-
-	local oldGetLootSlotInfo = GetLootSlotInfo
-	local questItemCache = {}
-
-	local function GetLootSlotInfo(slot)
-		local isQuestItem, questID, isActive = false, nil, false
-		local texture, item, count, quality, locked = oldGetLootSlotInfo(slot)
-		local link = GetLootSlotLink(slot)
-		if link then
-			local itemID, _, _, _, _, classID = GetItemInfoInstant(link)
-			if itemID and classID == 12 then
-				isQuestItem = true
-
-				local cached = questItemCache[itemID]
-				if cached == nil then
-					local name = GetItemInfo(link)
-					if name then
-						cached = false
-
-						for i = 1, GetNumQuestLogEntries() do
-							local _, _, _, _, isHeader, _, _, _, questId = GetQuestLogTitle(i)
-							if not isHeader then
-								for j = 1, GetNumQuestLeaderBoards(i) do
-									local text = GetQuestLogLeaderBoard(j, i)
-									local nameText = strmatch(text, '(.+):')
-									if name == nameText then
-										cached = {
-											questID = questId,
-											isActive = true
-										}
-										break
-									end
-								end
-							end
-							if cached then break end
-						end
-
-						questItemCache[itemID] = cached
-					end
-				end
-
-				questID, isActive = cached and cached.questID, cached and cached.isActive
-			end
-		end
-
-		return texture, item, count, quality, locked, isQuestItem, questID, isActive
-	end
-
-	local function clearQuestItemCache()
-		wipe(questItemCache)
-	end
-
-	local frame = CreateFrame('Frame')
-	frame:RegisterEvent('QUEST_ACCEPTED')
-	frame:RegisterEvent('QUEST_REMOVED')
-	frame:RegisterEvent('QUEST_TURNED_IN')
-	frame:SetScript('OnEvent', clearQuestItemCache)
-
-	E.GetLootSlotInfo = GetLootSlotInfo
-end
+E.GetLootSlotInfo = _G.GetLootSlotInfo
 
 do -- expand LibCustomGlow for button handling
 	local LCG, frames, proc = E.Libs.CustomGlow, {}, { xOffset = 3, yOffset = 3 }

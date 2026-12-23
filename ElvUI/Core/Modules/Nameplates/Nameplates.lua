@@ -393,24 +393,20 @@ function NP:GetUnitInfo(frame)
 	local unit = frame.unit
 	if not unit then return 3, "ENEMY_PLAYER" end
 
-	local reaction = UnitReaction("player", unit) or 4
+	local reaction = UnitReaction(unit, "player") or 4
 
-	return reaction, NP:GetUnitTypeFromUnit(unit)
+	return reaction, NP:GetUnitTypeFromUnit(unit, reaction)
 end
 
-function NP:GetUnitTypeFromUnit(unit)
-	local reaction = UnitReaction("player", unit)
+function NP:GetUnitTypeFromUnit(unit, reaction)
+	reaction = reaction or UnitReaction(unit, "player") or 4
 	local isPlayer = UnitIsPlayer(unit)
 
-	if isPlayer and UnitIsFriend("player", unit) and reaction and reaction >= 5 then
-		return "FRIENDLY_PLAYER"
-	elseif not isPlayer and ((reaction and reaction >= 5) or UnitFactionGroup(unit) == "Neutral") then
-		return "FRIENDLY_NPC"
-	elseif not isPlayer and (reaction and reaction <= 4) then
-		return "ENEMY_NPC"
-	else
-		return "ENEMY_PLAYER"
+	if isPlayer then
+		return reaction >= 5 and UnitIsFriend("player", unit) and "FRIENDLY_PLAYER" or "ENEMY_PLAYER"
 	end
+
+	return (reaction >= 5 or UnitFactionGroup(unit) == "Neutral") and "FRIENDLY_NPC" or "ENEMY_NPC"
 end
 
 local function GetPlateUnit(plate)
@@ -444,6 +440,7 @@ function NP:OnShow(isConfig, dontHideHighlight, unitToken)
 	local oldUnitType = frame.UnitType
 	frame.UnitType = unitType
 	frame.UnitReaction = reaction
+	frame.ThreatStatus = NP:UnitDetailedThreatSituation(frame)
 
 	frame.UnitClass = NP:UnitClass(frame)
 
@@ -454,6 +451,7 @@ function NP:OnShow(isConfig, dontHideHighlight, unitToken)
 
 		NP:Configure_Level(frame)
 		NP:Configure_Name(frame)
+		NP:Configure_Title(frame)
 
 		NP:Configure_Auras(frame, "Buffs")
 		NP:Configure_Auras(frame, "Debuffs")
@@ -490,6 +488,7 @@ function NP:OnShow(isConfig, dontHideHighlight, unitToken)
 	end
 
 	frame:Show()
+	NP:ChatBubble_OnShow(frame)
 
 	NP:StyleFilterUpdate(frame, "NAME_PLATE_UNIT_ADDED")
 	NP:PixelSnap(frame)
@@ -503,6 +502,7 @@ function NP:OnHide(isConfig)
 	if not frame then return end
 
 	NP:Clear_CustomTexts(frame)
+	NP:ChatBubble_OnHide(frame)
 	NP.VisiblePlates[frame] = nil
 
 	if frame.unit and NP.PlatesByUnit[frame.unit] == self then
@@ -542,6 +542,8 @@ function NP:OnHide(isConfig)
 	frame.Spark:Hide()
 	frame.Health.r, frame.Health.g, frame.Health.b = nil, nil, nil
 	frame.Health:Hide()
+	if frame.Health.Text:GetText() then frame.Health.Text:SetText("") end
+	frame.polledHealth, frame.polledMaxHealth = nil, nil
 	frame.CastBar:Hide()
 	frame.CastBar.casting = nil
 	frame.CastBar.channeling = nil
@@ -551,6 +553,7 @@ function NP:OnHide(isConfig)
 	frame.Name.r, frame.Name.g, frame.Name.b = nil, nil, nil
 	frame.Name:SetText()
 	frame.Name.NameOnlyGlow:Hide()
+	if frame.Title then frame.Title:Hide() end
 	frame.Elite:Hide()
 	frame.CPoints:Hide()
 	frame.IconFrame:Hide()
@@ -595,6 +598,7 @@ function NP:ConfigureAll()
 	NP:RefreshSirusAuraAnchors()
 	NP:SetCVars()
 	NP:UpdateClickableSizes()
+	NP:UpdateChatBubbles()
 end
 
 function NP:ForEachPlate(functionToRun, ...)
@@ -678,7 +682,7 @@ function NP:SetSize(frame)
 
 		if unitFrame and NP:IsSirusNameplates() then
 			unitFrame:ClearAllPoints()
-			unitFrame:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+			unitFrame:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
 			unitFrame:SetSize(width, height)
 		end
 
@@ -777,6 +781,10 @@ local function muteBlizzardPlate(blizz)
 	if aurasFrame and type(aurasFrame.RefreshAuras) == "function" then
 		blizz:SetScript("OnUpdate", nil)
 		NP:HookSirusPlate(blizz)
+		-- ElvUI reads UnitAura itself. Keep the layout and refresh callback, skip the hidden native list.
+		if NP:IsSirusNameplates() and aurasFrame.SetActive and aurasFrame.isActive ~= false then
+			aurasFrame:SetActive(false)
+		end
 	elseif CompactUnitFrame_UnregisterEvents then
 		CompactUnitFrame_UnregisterEvents(blizz)
 	end
@@ -845,6 +853,34 @@ function NP:OnCreated(frame)
 	NP.CreatedPlates[frame] = true
 end
 
+function NP:UpdateReaction(frame, force)
+	local unit = frame.unit
+	if not unit then return end
+
+	local reaction = UnitReaction(unit, "player")
+	if not reaction then return end
+
+	local changed = reaction ~= frame.UnitReaction
+	if (changed or force) and self:GetUnitTypeFromUnit(unit, reaction) ~= frame.UnitType then
+		self:UpdateAllFrame(frame, nil, true)
+		return
+	end
+
+	local status = self:UnitDetailedThreatSituation(frame)
+	if not changed and not force and status == frame.ThreatStatus then return end
+
+	frame.ThreatStatus = status
+	if changed then
+		frame.UnitReaction = reaction
+		if not frame.IconOnlyChanged then
+			self:Update_Name(frame, frame.NameOnlyChanged)
+		end
+		self:StyleFilterUpdate(frame, "UpdateElement_All")
+	end
+
+	self:Update_HealthColor(frame)
+end
+
 local healthEvents = {
 	UNIT_HEALTH = true,
 	UNIT_MAXHEALTH = true
@@ -863,8 +899,8 @@ function NP:OnEvent(event, unit, ...)
 		if self.isDead ~= isDead then
 			self.isDead = isDead
 
-			if not (self.NameOnlyChanged or self.IconOnlyChanged) then
-				NP:Update_Name(self)
+			if not self.IconOnlyChanged then
+				NP:Update_Name(self, self.NameOnlyChanged)
 			end
 		end
 
@@ -890,20 +926,12 @@ function NP:OnEvent(event, unit, ...)
 		return
 	end
 
-	if event == "UNIT_FACTION" then
-		local reaction, unitType = NP:GetUnitInfo(self)
-		if unitType == self.UnitType then
-			self.UnitReaction = reaction
-
-			NP:Update_HealthColor(self)
-			if not (self.NameOnlyChanged or self.IconOnlyChanged) then
-				NP:Update_Name(self)
-			end
-			return
-		end
+	if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then
+		NP:UpdateReaction(self, true)
+		return
 	end
 
-	if event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" or event == "UNIT_FACTION" then
+	if event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" then
 		NP:UpdateAllFrame(self, nil, true)
 		return
 	end
@@ -912,7 +940,7 @@ function NP:OnEvent(event, unit, ...)
 end
 
 local unitEvents = {
-	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_AURA", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_TARGET"
+	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_FLAGS", "UNIT_AURA", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_TARGET"
 }
 local castEvents = {
 	"UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START",
@@ -1073,6 +1101,7 @@ function NP:SetMouseoverFrame(frame)
 
 			NP:Update_Highlight(frame)
 			NP:UpdateElement_Auras(frame)
+			NP:Update_Title(frame)
 		end
 	elseif frame.isMouseover then
 		frame.isMouseover = nil
@@ -1118,9 +1147,15 @@ pixelSnapper:SetScript("OnUpdate", function(_, elapsed)
 	local doSnap = snapElapsed > 0.333
 	if doSnap then snapElapsed = 0 end
 
+	if not (pollHealth or doSnap) then return end
+
 	for frame in pairs(NP.VisiblePlates) do
 		if doSnap then
 			NP:PixelSnap(frame)
+		end
+
+		if pollHealth and frame.unit then
+			NP:UpdateReaction(frame)
 		end
 
 		if pollHealth and frame.unit and frame.Health:IsShown() then
@@ -1144,12 +1179,7 @@ function NP:UpdateVisiblePlates()
 		NP:SetMouseoverFrame(frame)
 		NP:SetTargetFrame(frame)
 
-		local status = NP:UnitDetailedThreatSituation(frame)
-		if frame.ThreatStatus ~= status then
-			frame.ThreatStatus = status
-
-			NP:Update_HealthColor(frame)
-		end
+		NP:UpdateReaction(frame)
 	end
 end
 
@@ -1257,6 +1287,31 @@ function NP:NAME_PLATE_UNIT_REMOVED(_, unit)
 	end
 end
 
+local function UpdateGuildTitles(styleEvent)
+	-- Guild visibility and color only affect friendly players. NPC titles scan a tooltip.
+	for frame in pairs(NP.VisiblePlates) do
+		if styleEvent then NP:StyleFilterUpdate(frame, styleEvent) end
+		if frame.UnitType == "FRIENDLY_PLAYER" then NP:Update_Title(frame) end
+	end
+end
+
+function NP:GROUP_ROSTER_UPDATE()
+	UpdateGuildTitles()
+end
+
+function NP:PLAYER_GUILD_UPDATE(_, unit)
+	if not unit or unit == "player" then
+		UpdateGuildTitles()
+		return
+	end
+
+	local plate = NP.PlatesByUnit[unit]
+	local frame = plate and plate.ElvUIFrame
+	if frame and frame.unit == unit and frame.UnitType == "FRIENDLY_PLAYER" then
+		NP:Update_Title(frame)
+	end
+end
+
 function NP:PLAYER_TARGET_CHANGED()
 	hasTarget = UnitExists("target") and true or false
 
@@ -1273,12 +1328,7 @@ function NP:UNIT_THREAT_LIST_UPDATE(_, unit)
 	for frame in pairs(NP.VisiblePlates) do
 		if frame.unit and UnitIsUnit(frame.unit, unit) then
 			NP:Update_ThreatText(frame)
-			local status = NP:UnitDetailedThreatSituation(frame)
-			if frame.ThreatStatus ~= status then
-				frame.ThreatStatus = status
-
-				NP:Update_HealthColor(frame)
-			end
+			NP:UpdateReaction(frame)
 		end
 	end
 end
@@ -1342,6 +1392,7 @@ function NP:PLAYER_REGEN_DISABLED()
 		E:SetCVar('nameplateShowEnemies', 0)
 	end
 
+	NP:ForEachVisiblePlate("UpdateReaction", true)
 	NP:ForEachVisiblePlate("StyleFilterUpdate", "PLAYER_REGEN_DISABLED")
 end
 
@@ -1372,6 +1423,7 @@ function NP:PLAYER_REGEN_ENABLED()
 		E:SetCVar('nameplateShowEnemies', 1)
 	end
 
+	NP:ForEachVisiblePlate("UpdateReaction", true)
 	NP:ForEachVisiblePlate("StyleFilterUpdate", "PLAYER_REGEN_ENABLED")
 end
 
@@ -1394,7 +1446,7 @@ function NP:SPELL_UPDATE_COOLDOWN(...)
 end
 
 function NP:PLAYER_UPDATE_RESTING()
-	NP:ForEachVisiblePlate("StyleFilterUpdate", "PLAYER_UPDATE_RESTING")
+	UpdateGuildTitles("PLAYER_UPDATE_RESTING")
 end
 
 function NP:RAID_TARGET_UPDATE()
@@ -1501,10 +1553,15 @@ function NP:Initialize()
 	NP:RegisterEvent("PLAYER_TARGET_CHANGED")
 	NP:RegisterEvent("PLAYER_FOCUS_CHANGED")
 	NP:RegisterEvent("PLAYER_UPDATE_RESTING")
+	NP:RegisterEvent("PLAYER_GUILD_UPDATE")
+	NP:RegisterEvent("GROUP_ROSTER_UPDATE")
 	NP:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	NP:RegisterEvent("RAID_TARGET_UPDATE")
 	NP:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 	NP:RegisterEvent("UNIT_COMBO_POINTS")
+	NP:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+
+	NP:UpdateChatBubbles()
 
 	if NP:IsSirusNameplates() then
 		NP:HookSirusPlateSize()

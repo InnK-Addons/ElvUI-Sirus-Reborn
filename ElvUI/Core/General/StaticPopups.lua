@@ -9,10 +9,9 @@ local B = E:GetModule('Bags')
 local _G = _G
 local pairs, type, unpack, assert = pairs, type, unpack, assert
 local tremove, tContains, tinsert, wipe = tremove, tContains, tinsert, wipe
-local format, ipairs, ceil = format, ipairs, ceil
+local format, ceil = format, ceil
 
 local CreateFrame = CreateFrame
-local DeleteCursorItem = DeleteCursorItem
 local GetBindingFromClick = GetBindingFromClick
 local MoneyFrame_Update = MoneyFrame_Update
 local MoneyInputFrame_GetCopper = MoneyInputFrame_GetCopper
@@ -29,7 +28,6 @@ local ChatEdit_FocusActiveWindow = ChatEdit_FocusActiveWindow
 local DisableAddOn = DisableAddOn
 local GetMoney = GetMoney
 local IsAddOnLoaded = IsAddOnLoaded
-local PickupContainerItem = PickupContainerItem
 local PickupPlayerMoney = PickupPlayerMoney
 
 local STATICPOPUP_TEXTURE_ALERT = STATICPOPUP_TEXTURE_ALERT
@@ -38,7 +36,7 @@ local YES, NO, OKAY, CANCEL, ACCEPT, DECLINE = YES, NO, OKAY, CANCEL, ACCEPT, DE
 
 -- GLOBALS: ElvUIBindPopupWindowCheckButton
 
-local DOWNLOAD_URL = 'https://github.com/Accidev-Addons/ElvUI-for-Sirus/releases/latest'
+local DOWNLOAD_URL = 'https://github.com/accidev/ElvUI-Sirus-Reborn'
 local FALLBACK_COLOR = { 1, 1, 1, 1 }
 
 E.PopupDialogs = {}
@@ -46,7 +44,7 @@ E.StaticPopup_DisplayedFrames = {}
 E.MAX_STATIC_POPUPS = 4
 
 E.PopupDialogs.ELVUI_UPDATE_AVAILABLE = {
-	text = L["ElvUI is five or more revisions out of date. You can download the newest version from https://github.com/Accidev-Addons/ElvUI-for-Sirus/."],
+	text = L["ElvUI is five or more revisions out of date. You can download the newest version from https://github.com/accidev/ElvUI-Sirus-Reborn/."],
 	hasEditBox = 1,
 	OnShow = function(self)
 		self.editBox:SetAutoFocus(false)
@@ -348,19 +346,16 @@ E.PopupDialogs.DELETE_GRAYS = {
 	text = format("|cffff0000%s|r", L["Delete gray items?"]),
 	button1 = YES,
 	button2 = NO,
-	OnAccept = function()
-		B:VendorGrays(true)
-
-		for _, info in ipairs(B.SellFrame.Info.itemList) do
-			PickupContainerItem(info[1], info[2])
-			DeleteCursorItem()
+	OnAccept = function(self, snapshot)
+		self.data = nil
+		if not B:DeleteGrays(snapshot) then
+			E:Print(L["Gray item deletion stopped. Check your bags and cursor, then try again."])
 		end
-
-		wipe(B.SellFrame.Info.itemList)
 	end,
-	OnShow = function(self)
-		MoneyFrame_Update(self.moneyFrame, E.PopupDialogs.DELETE_GRAYS.Money)
+	OnShow = function(self, snapshot)
+		MoneyFrame_Update(self.moneyFrame, snapshot.value)
 	end,
+	OnHide = function(self) self.data = nil end,
 	timeout = 4,
 	whileDead = 1,
 	hideOnEscape = false,

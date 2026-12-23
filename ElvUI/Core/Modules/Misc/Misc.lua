@@ -44,6 +44,11 @@ local GetNumFactions = GetNumFactions
 local GetFactionInfo = GetFactionInfo
 local ExpandAllFactionHeaders = ExpandAllFactionHeaders
 local SetWatchedFactionIndex = SetWatchedFactionIndex
+local IsFactionInactive = IsFactionInactive
+local CancelDuel = CancelDuel
+local HasSoulstone = HasSoulstone
+local IsInInstance = IsInInstance
+local RepopMe = RepopMe
 
 local IsInGroup = IsInGroup
 local IsInRaid = IsInRaid
@@ -117,18 +122,37 @@ function M:COMBAT_TEXT_UPDATE(_, messagetype, faction, rep)
 	if not E.db.general.autoTrackReputation then return end
 
 	if messagetype == 'FACTION' then
-		local data = (rep and rep > 0) and E:GetWatchedFactionInfo()
+		local data = (rep and rep ~= 0) and E:GetWatchedFactionInfo()
 		if data and faction ~= data.name then
 			ExpandAllFactionHeaders()
 
 			for i = 1, GetNumFactions() do
 				if faction == GetFactionInfo(i) then
-					SetWatchedFactionIndex(i)
+					if not IsFactionInactive(i) then
+						SetWatchedFactionIndex(i)
+					end
 					break
 				end
 			end
 		end
 	end
+end
+
+function M:PLAYER_DEAD()
+	if not E.db.general.pvpAutoRelease then return end
+
+	local _, instanceType = IsInInstance()
+	if instanceType == 'pvp' and not HasSoulstone() then
+		RepopMe()
+	end
+end
+
+function M:DUEL_REQUESTED(_, name)
+	if not E.db.general.declineDuel then return end
+
+	StaticPopup_Hide('DUEL_REQUESTED')
+	CancelDuel()
+	E:Print(format(L["Declined duel request from %s"], name))
 end
 
 do -- Auto Repair Functions
@@ -179,7 +203,7 @@ function M:MERCHANT_CLOSED()
 end
 
 function M:MERCHANT_SHOW()
-	if E.db.bags.vendorGrays.enable then E:Delay(0.5, B.VendorGrays, B) end
+	if E.db.bags.vendorGrays.enable then B:ScheduleVendorGrays() end
 
 	if E.db.general.autoRepair == 'NONE' or IsShiftKeyDown() or not CanMerchantRepair() then return end
 
@@ -268,21 +292,42 @@ function M:RESURRECT_REQUEST()
 	end
 end
 
-function M:QUEST_COMPLETE()
-	if not E.db.general.questRewardMostValueIcon then return end
+local QuestRewardValue = { [45724] = 100000 }
+local manualChoice, manualItemID, selectingReward
 
-	local firstItem = _G.QuestInfoItem1
-	if not firstItem then return end
+local function GetRewardInfo(index)
+	local _, _, amount, _, _, itemID = GetQuestItemInfo('choice', index)
+	local link = GetQuestItemLink('choice', index)
+	return itemID or (link and tonumber(link:match('item:(%d+)'))), link, amount
+end
 
-	local numQuests = GetNumQuestChoices()
-	if numQuests < 2 then return end
+local function RememberReward(button)
+	if selectingReward or not E.db.general.questRewardSelect or button.type ~= 'choice' then return end
+	if not _G.QuestFrameRewardPanel:IsShown() or not _G.QuestInfoFrame.chooseItems then return end
 
-	local bestValue, bestItem = 0
-	for i = 1, numQuests do
-		local questLink = GetQuestItemLink('choice', i)
-		local sellPrice = questLink and select(11, GetItemInfo(questLink))
-		if sellPrice and sellPrice > 0 then
-			local _, _, amount = GetQuestItemInfo('choice', i)
+	manualChoice = button:GetID()
+	manualItemID = GetRewardInfo(manualChoice)
+end
+
+local function SelectReward(button)
+	selectingReward = true
+	_G.QuestInfoItem_OnClick(button)
+	selectingReward = nil
+end
+
+function M:GetQuestRewardChoice()
+	local numChoices = GetNumQuestChoices()
+	if numChoices < 2 then
+		return numChoices == 1 and 1 or nil
+	end
+
+	local bestValue, bestItem, pending = 0, nil, false
+	for i = 1, numChoices do
+		local itemID, link, amount = GetRewardInfo(i)
+		local sellPrice = QuestRewardValue[itemID] or ((link or itemID) and select(11, GetItemInfo(link or itemID)))
+		if not sellPrice then
+			pending = true
+		else
 			local totalValue = (amount and amount > 0) and (sellPrice * amount) or 0
 			if totalValue > bestValue then
 				bestValue = totalValue
@@ -291,13 +336,51 @@ function M:QUEST_COMPLETE()
 		end
 	end
 
-	if bestItem then
-		local btn = _G['QuestInfoItem'..bestItem]
-		if btn and btn.type == 'choice' then
-			M.QuestRewardGoldIconFrame:ClearAllPoints()
-			M.QuestRewardGoldIconFrame:Point('TOPRIGHT', btn, 'TOPRIGHT', -2, -2)
-			M.QuestRewardGoldIconFrame:Show()
+	if pending then
+		return nil, true
+	end
+
+	return bestItem
+end
+
+function M:QuestRewardUpdate()
+	local icon = M.QuestRewardGoldIconFrame
+	icon:Hide()
+
+	local showIcon, autoSelect = E.db.general.questRewardMostValueIcon, E.db.general.questRewardSelect
+	local numChoices = GetNumQuestChoices()
+	local bestItem, pending
+	if (showIcon or autoSelect) and (numChoices > 1 or (numChoices == 1 and autoSelect)) and _G.QuestFrameRewardPanel:IsShown() and _G.QuestInfoFrame.chooseItems then
+		-- QuestInfo_ShowRewards clears itemChoice on each QUEST_ITEM_UPDATE.
+		-- Restore the player's choice even while other rewards are still loading.
+		if autoSelect and manualChoice and manualChoice <= numChoices and _G.QuestInfoFrame.itemChoice == 0 then
+			local button = _G['QuestInfoItem'..manualChoice]
+			local itemID = GetRewardInfo(manualChoice)
+			if button and button.type == 'choice' and button:GetID() == manualChoice and (not manualItemID or itemID == manualItemID) then
+				SelectReward(button)
+			end
 		end
+		bestItem, pending = M:GetQuestRewardChoice()
+	end
+
+	if pending then
+		E:RegisterEventForObject('GET_ITEM_INFO_RECEIVED', M, M.QuestRewardUpdate)
+		return
+	end
+
+	E:UnregisterEventForObject('GET_ITEM_INFO_RECEIVED', M, M.QuestRewardUpdate)
+
+	local btn = bestItem and _G['QuestInfoItem'..bestItem]
+	if not btn or btn.type ~= 'choice' then return end
+
+	if showIcon and numChoices > 1 then
+		icon:ClearAllPoints()
+		icon:Point('TOPRIGHT', btn, 'TOPRIGHT', -2, -2)
+		icon:Show()
+	end
+
+	if autoSelect and not manualChoice and _G.QuestInfoFrame.itemChoice == 0 then
+		SelectReward(btn)
 	end
 end
 
@@ -351,40 +434,25 @@ function M:DelayTutorialFrames()
 	E:Delay(2, M.HideTutorialFrames, M)
 end
 
-local ServerNewsPanels = { 'GameMenuFrameServerAnnounces', 'GameMenuFrameServerChanges' }
+local ServerNewsPanels = { 'ServerNewsFrame', 'GameMenuFrameServerAnnounces', 'GameMenuFrameServerChanges' }
 
-local function ToggleServerNewsEvent(panel, hide)
-	if not panel or not panel.UnregisterCustomEvent then return end
+local function AutoCloseServerNews(frame)
+	if not E.db.general.hideServerNews or frame.elvAutoClose then return end
 
-	if hide then
-		panel:UnregisterCustomEvent('SERVER_NEWS_UPDATE')
-	else
-		panel:RegisterCustomEvent('SERVER_NEWS_UPDATE')
-	end
+	frame.elvAutoClose = true
+
+	E:Delay(2, function()
+		frame.elvAutoClose = nil
+
+		if E.db.general.hideServerNews and frame:IsShown() and not M.serverNewsUserOpened then
+			HideUIPanel(frame)
+		end
+	end)
 end
 
-function M:HideServerNews(frame)
-	if M.serverNewsUserOpened then
-		M.serverNewsUserOpened = nil
-		return
-	end
-
-	local hide = E.db.general.hideServerNews
-
-	frame = frame or _G.ServerNewsFrame
-	ToggleServerNewsEvent(frame, hide)
-
-	if hide and frame and frame:IsShown() then
-		HideUIPanel(frame)
-	end
-
-	for _, name in next, ServerNewsPanels do
-		local panel = _G[name]
-		ToggleServerNewsEvent(panel, hide)
-
-		if hide and panel then
-			panel:Hide()
-		end
+function M:HideServerNews()
+	if _G.ServerNewsFrame:IsShown() then
+		AutoCloseServerNews(_G.ServerNewsFrame)
 	end
 end
 
@@ -407,14 +475,17 @@ function M:Initialize()
 	M:RegisterEvent('CHAT_MSG_BG_SYSTEM_NEUTRAL', 'PVPMessageEnhancement')
 	M:RegisterEvent('PARTY_INVITE_REQUEST', 'AutoInvite')
 	M:RegisterEvent('COMBAT_TEXT_UPDATE')
-	M:RegisterEvent('QUEST_COMPLETE')
+	M:RegisterEvent('PLAYER_DEAD')
+	M:RegisterEvent('DUEL_REQUESTED')
 
 	M:DelayTutorialFrames()
 
-	hooksecurefunc('ShowUIPanel', function(panel)
-		if panel == _G.ServerNewsFrame then
-			M:HideServerNews(panel)
-		end
+	for _, name in next, ServerNewsPanels do
+		if _G[name] then hooksecurefunc(_G[name], 'Show', AutoCloseServerNews) end
+	end
+
+	hooksecurefunc(_G.ServerNewsFrame, 'Hide', function()
+		M.serverNewsUserOpened = nil
 	end)
 
 	local whatsNew = _G.GameMenuButtonWhatsNew
@@ -441,9 +512,21 @@ function M:Initialize()
 
 		M.QuestRewardGoldIconFrame = MostValue
 
-		hooksecurefunc(_G.QuestFrameRewardPanel, 'Hide', function()
+		hooksecurefunc('QuestInfoItem_OnClick', RememberReward)
+		_G.QuestFrameRewardPanel:HookScript('OnHide', function()
+			manualChoice, manualItemID = nil, nil
+			E:UnregisterEventForObject('GET_ITEM_INFO_RECEIVED', M, M.QuestRewardUpdate)
 			if M.QuestRewardGoldIconFrame then
 				M.QuestRewardGoldIconFrame:Hide()
+			end
+		end)
+
+		_G.QuestFrame:HookScript('OnEvent', function(_, event)
+			if event == 'QUEST_COMPLETE' then
+				manualChoice, manualItemID = nil, nil
+				M:QuestRewardUpdate()
+			elseif event == 'QUEST_ITEM_UPDATE' then
+				M:QuestRewardUpdate()
 			end
 		end)
 	end

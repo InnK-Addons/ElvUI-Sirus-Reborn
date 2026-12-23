@@ -161,7 +161,7 @@ function E:Grid_Create()
 		local tx = E:Grid_GetRegion()
 		if i == gHalf then
 			tx:SetTexture(1, 0, 0)
-			tx:SetDrawLayer('BACKGROUND', 1)
+			tx:SetDrawLayer('BORDER')
 		else
 			tx:SetTexture(0, 0, 0)
 			tx:SetDrawLayer('BACKGROUND', 0)
@@ -176,7 +176,7 @@ function E:Grid_Create()
 	do
 		local tx = E:Grid_GetRegion()
 		tx:SetTexture(1, 0, 0)
-		tx:SetDrawLayer('BACKGROUND', 1)
+		tx:SetDrawLayer('BORDER')
 		tx:ClearAllPoints()
 		tx:SetPoint('TOPLEFT', grid, 'TOPLEFT', 0, -half + size)
 		tx:SetPoint('BOTTOMRIGHT', grid, 'TOPRIGHT', 0, -(half + size))
@@ -226,10 +226,12 @@ function E:NudgeMover(nudgeX, nudgeY)
 	if not mover then return end
 
 	local x, y, point = E:CalculateMoverPoints(mover, nudgeX, nudgeY)
+	mover.snapX = nil
 
 	mover:ClearAllPoints()
-	mover:SetPoint(point, E.UIParent, point, x, y)
+	mover:SetPoint(point, UIParent, point, x, y)
 	E:SaveMoverPosition(mover.name)
+	E:SnapMover(mover)
 
 	--Update coordinates in Nudge Window
 	E:UpdateNudgeFrame(mover, x, y)
@@ -382,9 +384,10 @@ function E:CreateMoverPopup()
 	f:RegisterEvent('PLAYER_REGEN_DISABLED')
 	f:SetScript('OnEvent', function(mover)
 		if mover:IsShown() then
+			-- The combat handler hides the movers. ToggleMoveMode is locked in combat.
+			E.ConfigurationMode, E.configMode, E.ConfigurationToggled = false, false, nil
 			mover:Hide()
 			E:Grid_Hide()
-			E:ToggleMoveMode()
 		end
 	end)
 

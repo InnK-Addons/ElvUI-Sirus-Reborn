@@ -124,13 +124,9 @@ function S:HandleButtonHighlight(frame, r, g, b, a)
 	end
 
 	if not frame.highlightGradient then
-		local width, h = frame:GetSize()
-		local height = h * 0.95
-
 		local gradient = frame:CreateTexture(nil, 'HIGHLIGHT')
 		gradient:SetTexture(E.Media.Textures.Highlight)
-		gradient:Point('LEFT', frame)
-		gradient:Size(width, height)
+		gradient:SetAllPoints(frame)
 
 		frame.highlightGradient = gradient
 	end
@@ -140,6 +136,30 @@ function S:HandleButtonHighlight(frame, r, g, b, a)
 	if not b then b = 0.9 end
 
 	frame.highlightGradient:SetVertexColor(r, g, b, 0.3)
+end
+
+function S:HandleSelectedTexture(texture, alpha)
+	texture:SetTexture(E.media.blankTex)
+	texture:SetTexCoord(0, 1, 0, 1)
+	texture:SetVertexColor(unpack(E.media.rgbvaluecolor))
+	texture:SetAlpha(alpha or 0.35)
+	texture:SetInside()
+	texture:SetDrawLayer('BACKGROUND', 1)
+	texture:SetBlendMode('BLEND')
+end
+
+local function LockSelected(button) button.elvSelectedTex:Show() end
+local function UnlockSelected(button) button.elvSelectedTex:Hide() end
+
+function S:HandleLockHighlight(button)
+	if button.elvSelectedTex then return end
+
+	button.elvSelectedTex = button:CreateTexture()
+	S:HandleSelectedTexture(button.elvSelectedTex)
+	button.elvSelectedTex:Hide()
+
+	hooksecurefunc(button, 'LockHighlight', LockSelected)
+	hooksecurefunc(button, 'UnlockHighlight', UnlockSelected)
 end
 
 function S:HandleFrame(frame, setBackdrop, template, x1, y1, x2, y2)
@@ -249,13 +269,13 @@ function S:SetBackdropBorderColor(frame, script)
 end
 
 function S:SetModifiedBackdrop()
-	if self:IsEnabled() then
+	if not self.IsEnabled or self:IsEnabled() then
 		S:SetBackdropBorderColor(self, 'OnEnter')
 	end
 end
 
 function S:SetOriginalBackdrop()
-	if self:IsEnabled() then
+	if not self.IsEnabled or self:IsEnabled() then
 		S:SetBackdropBorderColor(self, 'OnLeave')
 	end
 end
@@ -279,7 +299,9 @@ function S:StatusBarColorGradient(bar, value, max, backdrop)
 		backdrop = bar.backdrop
 	end
 
-	if backdrop then
+	if backdrop and backdrop.fill then
+		backdrop.fill:SetVertexColor(r * 0.25, g * 0.25, b * 0.25, 1)
+	elseif backdrop then
 		backdrop:SetBackdropColor(r * 0.25, g * 0.25, b * 0.25)
 	end
 end
@@ -590,6 +612,7 @@ function S:HandleButton(button, strip, isDecline, noStyle, createBackdrop, templ
 
 	if isDecline and button.Icon then
 		button.Icon:SetTexture(E.Media.Textures.Close)
+		button.Icon:SetTexCoord(0, 1, 0, 1)
 	end
 
 	if not noStyle then
@@ -817,21 +840,18 @@ do --Tab Regions
 
 	local hookedTexts = {}
 
+	function S:IsTabSelected(tab)
+		local parent = tab.GetParent and tab.GetID and PanelTemplates_GetSelectedTab and tab:GetParent()
+		return parent and PanelTemplates_GetSelectedTab(parent) == tab:GetID() or false
+	end
+
 	local function HandleTabText(text)
 		local tab = hookedTexts[text]
 		if not tab or text._elvTabTextForced then return end
 
-		local y = 0
-		if tab.GetParent and tab.GetID and PanelTemplates_GetSelectedTab then
-			local parent = tab:GetParent()
-			if parent and PanelTemplates_GetSelectedTab(parent) == tab:GetID() then
-				y = -1
-			end
-		end
-
 		text._elvTabTextForced = true
 		text:ClearAllPoints()
-		text:SetPoint('CENTER', tab, 'CENTER', 0, y)
+		text:SetPoint('CENTER', tab, 'CENTER', 0, S:IsTabSelected(tab) and -1 or 0)
 		text._elvTabTextForced = false
 	end
 
@@ -849,16 +869,37 @@ do --Tab Regions
 		return tab and (tab.isSkinned or tab.backdrop)
 	end
 
+	function S:UpdateTabSelected(tab, selected)
+		if not tab.backdrop then return end
+
+		if not tab.elvSelectedTex then
+			if not selected then return end
+			tab.elvSelectedTex = tab.backdrop:CreateTexture()
+			S:HandleSelectedTexture(tab.elvSelectedTex)
+		end
+
+		tab.elvSelectedTex:SetShown(selected)
+	end
+
 	hooksecurefunc('PanelTemplates_SelectTab', function(tab)
-		if IsSkinnedTab(tab) then ForceTabTextCenter(tab, -1) end
+		if IsSkinnedTab(tab) then
+			ForceTabTextCenter(tab, -1)
+			S:UpdateTabSelected(tab, true)
+		end
 	end)
 
 	hooksecurefunc('PanelTemplates_DeselectTab', function(tab)
-		if IsSkinnedTab(tab) then ForceTabTextCenter(tab, 0) end
+		if IsSkinnedTab(tab) then
+			ForceTabTextCenter(tab, 0)
+			S:UpdateTabSelected(tab, false)
+		end
 	end)
 
 	hooksecurefunc('PanelTemplates_SetDisabledTabState', function(tab)
-		if IsSkinnedTab(tab) then ForceTabTextCenter(tab, 0) end
+		if IsSkinnedTab(tab) then
+			ForceTabTextCenter(tab, 0)
+			S:UpdateTabSelected(tab, false)
+		end
 	end)
 
 	function S:HandleTab(tab, noBackdrop, template)
@@ -898,6 +939,8 @@ do --Tab Regions
 			tab.backdrop:Point('TOPLEFT', spacing, E.PixelMode and -1 or -3)
 			tab.backdrop:Point('BOTTOMRIGHT', -spacing, 3)
 		end
+
+		S:UpdateTabSelected(tab, S:IsTabSelected(tab))
 	end
 end
 
@@ -1226,17 +1269,87 @@ function S:HandleSearchBox(frame, unskinned)
 	frame.backdrop:Point('BOTTOMRIGHT', 2, -12)
 end
 
-function S:HandleDropDownBox(frame, width, template)
-	if not width then
-		width = 155
+local function IsClientArrowTexture(path)
+	return type(path) == 'string' and (strfind(path, 'ChatIcon') or strfind(path, 'DropDownButton') or strfind(path, 'ScrollDown'))
+end
+
+local function SetDropDownIcon(button, icon)
+	button:SetNormalTexture(icon)
+	button:SetDisabledTexture(icon)
+
+	local normal = button:GetNormalTexture()
+	normal:SetInside(button)
+	normal:SetTexCoord(0, 1, 0, 1)
+
+	local arrow = button:CreateTexture(nil, 'OVERLAY')
+	arrow:SetTexture(E.Media.Textures.ArrowUp)
+	arrow:SetRotation(S.ArrowRotation.down)
+	arrow:Size(10)
+	arrow:Point('RIGHT', button, 'RIGHT', -2, 0)
+end
+
+local function ApplyDropDownHover(frame, button, template)
+	if button.SetHighlightTexture then button:SetHighlightTexture(E.ClearTexture) end
+	if frame.SetHighlightTexture then frame:SetHighlightTexture(E.ClearTexture) end
+
+	if not button.backdrop then
+		button:CreateBackdrop(template)
 	end
 
-	frame:Width(width)
+	if not button.elvDropDownHover then
+		button.elvDropDownHover = true
+
+		button:HookScript('OnEnter', S.SetModifiedBackdrop)
+		button:HookScript('OnLeave', S.SetOriginalBackdrop)
+	end
+
+	if frame.backdrop and not frame.elvDropDownHover then
+		frame.elvDropDownHover = true
+
+		frame:HookScript('OnEnter', S.SetModifiedBackdrop)
+		frame:HookScript('OnLeave', S.SetOriginalBackdrop)
+	end
+end
+
+function S:HandleDropDownBox(frame, width, template)
+	frame:Width(width or 155)
+
 	frame:StripTextures()
+
+	if frame.Arrow then frame.Arrow:SetAlpha(0) end
+	if frame.arrow then frame.arrow:SetAlpha(0) end
 
 	if not frame.backdrop then
 		frame:CreateBackdrop(template)
 		frame:OffsetFrameLevel(2)
+	end
+
+	if frame.SetupMenu then
+		if frame.Background then frame.Background:SetAlpha(0) end
+
+		frame.backdrop:ClearAllPoints()
+		frame.backdrop:Point('TOPLEFT', 0, -2)
+		frame.backdrop:Point('BOTTOMRIGHT', 0, 2)
+
+		if not frame.backdrop.arrow then
+			local arrow = frame:CreateTexture(nil, 'OVERLAY')
+			arrow:SetTexture(E.Media.Textures.ArrowUp)
+			arrow:SetRotation(S.ArrowRotation.down)
+			arrow:Size(14)
+			arrow:Point('RIGHT', frame.backdrop, 'RIGHT', -4, 0)
+			frame.backdrop.arrow = arrow
+
+			frame:HookScript('OnEnter', S.SetModifiedBackdrop)
+			frame:HookScript('OnLeave', S.SetOriginalBackdrop)
+		end
+
+		if frame.Text then
+			frame.Text:ClearAllPoints()
+			frame.Text:Point('LEFT', frame.backdrop, 'LEFT', 6, 0)
+			frame.Text:Point('RIGHT', frame.backdrop.arrow, 'LEFT', -2, 0)
+		end
+
+		return
 	end
 
 	local frameName = frame.GetName and frame:GetName()
@@ -1251,10 +1364,21 @@ function S:HandleDropDownBox(frame, width, template)
 
 	E:UnlockPoints(button)
 	button:ClearAllPoints()
-	button:Point('RIGHT', frame, 'RIGHT', -10, 3)
+	button:Point('RIGHT', frame, 'RIGHT', -10, 2)
 
 	E:LockPoints(button)
+
+	local normal = button:GetNormalTexture()
+	local buttonIcon = not button.isSkinned and normal and normal:GetTexture()
+
 	S:HandleNextPrevButton(button, 'down')
+	button:Size(20)
+
+	if buttonIcon and not IsClientArrowTexture(buttonIcon) then
+		SetDropDownIcon(button, buttonIcon)
+	end
+
+	ApplyDropDownHover(frame, button, template)
 
 	if text then
 		text:ClearAllPoints()
@@ -1266,6 +1390,22 @@ function S:HandleDropDownBox(frame, width, template)
 	end
 end
 
+local function BackdropFillColor(backdrop)
+	backdrop.fill:SetVertexColor(unpack(backdrop.template == 'Transparent' and E.media.backdropfadecolor or E.media.backdropcolor))
+	backdrop:SetBackdropColor(0, 0, 0, 0)
+end
+
+function S:MoveBackdropFillToFrame(frame)
+	local backdrop = frame.backdrop
+	if not backdrop.fill then
+		backdrop.fill = frame:CreateTexture(nil, 'BACKGROUND')
+		backdrop.fill:SetTexture(E.media.blankTex)
+		backdrop.fill:SetInside(backdrop)
+		backdrop.callbackBackdropColor = BackdropFillColor
+	end
+	BackdropFillColor(backdrop)
+end
+
 function S:HandleStatusBar(frame, color, template)
 	frame:OffsetFrameLevel(1)
 	frame:StripTextures()
@@ -1273,6 +1413,13 @@ function S:HandleStatusBar(frame, color, template)
 	frame:SetStatusBarTexture(E.media.normTex)
 	frame:SetStatusBarColor(unpack(color or {.01, .39, .1}))
 	E:RegisterStatusBar(frame)
+
+	local texture = frame:GetStatusBarTexture()
+	if texture and texture:GetDrawLayer() == 'BACKGROUND' then
+		texture:SetDrawLayer('BORDER')
+	end
+
+	S:MoveBackdropFillToFrame(frame)
 end
 
 function S:ForEachCheckboxTextureRegion(checkbox, func)
@@ -1413,47 +1560,98 @@ function S:HandleIcon(icon, backdrop)
 	end
 end
 
+function S:StyleTalentIcon(button, icon)
+	if not (button and icon) then return end
+
+	icon:SetAllPoints()
+	icon:SetTexCoords()
+
+	local border = icon.elvBorder
+	if not border then
+		border = CreateFrame('Frame', nil, button)
+		border:SetBackdrop({ edgeFile = E.media.blankTex, edgeSize = E:PixelSize(1, border) })
+		border:SetBackdropBorderColor(unpack(E.media.bordercolor))
+		icon.elvBorder = border
+	end
+
+	border:SetAllPoints(icon)
+	border:SetFrameLevel(button:GetFrameLevel() + 1)
+
+	local rank = button.Rank
+	if rank then
+		local holder = button.elvRankHolder
+		if not holder then
+			holder = CreateFrame('Frame', nil, button)
+			holder:SetAllPoints(button)
+			holder:SetFrameLevel(button:GetFrameLevel() + 2)
+			button.elvRankHolder = holder
+		end
+
+		rank:SetParent(holder)
+	end
+end
+
+local function IconBorderColor(border, r, g, b, a)
+	if border.customFunc then
+		local br, bg, bb = unpack(E.media.bordercolor)
+		border.customFunc(border, br, bg, bb)
+		return
+	end
+
+	local backdrop = border.customBackdrop
+	if not (backdrop and backdrop.SetBackdropBorderColor) then return end
+
+	if r and g and b then
+		backdrop:SetBackdropBorderColor(r, g, b, a or 1)
+	else
+		backdrop:SetBackdropBorderColor(unpack(E.media.bordercolor))
+	end
+end
+
+local function IconBorderVertexColor(border)
+	IconBorderColor(border, border:GetVertexColor())
+end
+
+local function IconBorderHide(border)
+	IconBorderColor(border)
+end
+
+local function UpdateCircularBorder(button, quality)
+	IconBorderColor(button.IconBorder, E:GetItemQualityColor(quality))
+end
+
 function S:HandleIconBorder(border, backdrop, customFunc)
 	if not border or not border.SetVertexColor then return end
 
+	local parent = border:GetParent()
 	if not backdrop then
-		local parent = border:GetParent()
 		backdrop = (parent and parent.backdrop) or parent
 	end
+
+	border.customBackdrop = backdrop
 
 	if customFunc then
 		border.customFunc = customFunc
 	end
 
-	local function applyColor(self)
-		if not self or not self.SetVertexColor then return end
+	if border.IconBorderHooked then return end
+	border.IconBorderHooked = true
 
-		if self.customFunc then
-			local br, bg, bb = unpack(E.media.bordercolor)
-			self.customFunc(self, br, bg, bb)
-			return
-		end
-
-		local r, g, b, a = self:GetVertexColor()
-		if r and g and b then
-			if backdrop and backdrop.SetBackdropBorderColor then
-				backdrop:SetBackdropBorderColor(r, g, b, a or 1)
-			end
-		else
-			local br, bg, bb = unpack(E.media.bordercolor)
-			if backdrop and backdrop.SetBackdropBorderColor then
-				backdrop:SetBackdropBorderColor(br, bg, bb)
-			end
-		end
+	-- Reborn uses one atlas per quality for circular recipe and auction icons.
+	if parent and parent.CircleMask and parent.IconBorder == border and parent.SetItemButtonQuality then
+		hooksecurefunc(parent, 'SetItemButtonQuality', UpdateCircularBorder)
 	end
 
-	if not border.IconBorderHooked then
-		border.IconBorderHooked = true
-		hooksecurefunc(border, 'SetVertexColor', applyColor)
-	end
+	hooksecurefunc(border, 'SetVertexColor', IconBorderVertexColor)
+	hooksecurefunc(border, 'Show', IconBorderVertexColor)
+	hooksecurefunc(border, 'Hide', IconBorderHide)
 
-	border:Hide()
-	applyColor(border)
+	border:SetAlpha(0)
+	if border:IsShown() then
+		IconBorderVertexColor(border)
+	else
+		IconBorderColor(border)
+	end
 end
 
 function S:HandleItemButton(b, setInside)
@@ -1498,12 +1696,13 @@ do
 		if not f.Texture then
 			f.Texture = f:CreateTexture(nil, 'OVERLAY')
 			f.Texture:Point('CENTER')
-			f.Texture:SetTexture(E.Media.Textures.Close)
 			f.Texture:Size(12)
 			f:HookScript('OnEnter', closeOnEnter)
 			f:HookScript('OnLeave', closeOnLeave)
 			f:SetHitRectInsets(6, 6, 7, 7)
 		end
+
+		f.Texture:SetTexture(E.Media.Textures.Close)
 
 		if point then
 			f:Point('TOPRIGHT', point, 'TOPRIGHT', x or 2, y or 2)
@@ -1591,6 +1790,8 @@ end
 function S:HandleSliderFrame(frame, template, frameLevel)
 	assert(frame, 'doesn\'t exist!')
 
+	if frame.elvSliderSkinned then return end
+
 	local orientation = frame:GetOrientation()
 	local SIZE = 12
 
@@ -1617,12 +1818,14 @@ function S:HandleSliderFrame(frame, template, frameLevel)
 		for _, region in next, { frame:GetRegions() } do
 			if region:IsObjectType('FontString') then
 				local point, anchor, anchorPoint, x, y = region:GetPoint()
-				if strfind(anchorPoint, 'BOTTOM') then
+				if anchorPoint and strfind(anchorPoint, 'BOTTOM') then
 					region:Point(point, anchor, anchorPoint, x, y - 4)
 				end
 			end
 		end
 	end
+
+	frame.elvSliderSkinned = true
 end
 
 do

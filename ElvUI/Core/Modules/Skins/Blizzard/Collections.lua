@@ -66,6 +66,7 @@ local function LoadSkin()
 		button.selectedTexture:SetTexCoord(0, 1, 0, 1)
 		button.selectedTexture:SetVertexColor(1, .8, .1, .35)
 		button.selectedTexture:SetAllPoints()
+		button.name:SetDrawLayer("OVERLAY")
 
 		if button.favorite then button.favorite:SetParent(button.backdrop) end
 	end
@@ -174,6 +175,7 @@ local function LoadSkin()
 
 	S:HandleIcon(PetJournal.PetDisplay.InfoButton.Icon)
 	S:HandleItemButton(_G.PetJournal.SummonRandomFavoritePetButton, true)
+	_G.PetJournal.SummonRandomFavoritePetButton.IconTexture:SetDrawLayer("ARTWORK")
 	RestoreSummonIcon(_G.PetJournal.SummonRandomFavoritePetButton, "IconTexture", 317619, "Interface\\Icons\\INV_Pet_BabyMoose")
 
 		local WardrobeCollectionFrame = _G.WardrobeCollectionFrame

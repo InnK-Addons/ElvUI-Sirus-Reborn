@@ -2,6 +2,7 @@ local E, L, V, P, G = unpack(ElvUI)
 local AB = E:GetModule('ActionBars')
 
 local _G = _G
+local tinsert, tremove = tinsert, tremove
 local ipairs, pairs, next, pcall, unpack = ipairs, pairs, next, pcall, unpack
 local format, gsub, strmatch, strsplit, strupper = format, gsub, strmatch, strsplit, strupper
 
@@ -65,12 +66,17 @@ AB.barDefaults = {
 }
 
 function AB:UpdateBar1Paging()
-	local special = format('[overridebar] %d; [vehicleui] %d; [possessbar] %d; [shapeshift] %d; [bonusbar:5] 11;', GetOverrideBarIndex(), GetVehicleBarIndex(), GetVehicleBarIndex(), GetTempShapeshiftBarIndex())
-	if AB.db.bar6.enabled then
-		AB.barDefaults.bar1.conditions = special .. ' [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6;'
-	else
-		AB.barDefaults.bar1.conditions = special .. ' [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6;'
+	local conditions = format('[overridebar] %d; [vehicleui] %d; [possessbar] %d; [shapeshift] %d; [bonusbar:5] 11;', GetOverrideBarIndex(), GetVehicleBarIndex(), GetVehicleBarIndex(), GetTempShapeshiftBarIndex())
+	local pageEnabledBars = AB.db.bar1.pageEnabledBars ~= false
+	for page = 2, 6 do
+		if pageEnabledBars or not AB.db['bar'..page].enabled then
+			conditions = format('%s [bar:%d] %d;', conditions, page, page)
+		end
 	end
+
+	local changed = conditions ~= AB.barDefaults.bar1.conditions
+	AB.barDefaults.bar1.conditions = conditions
+	return changed
 end
 
 AB.customExitButton = {
@@ -240,6 +246,7 @@ function AB:HandleButtonState(button, index, vehicleIndex, pages)
 end
 
 function AB:PositionAndSizeBar(barName)
+	if AB:DeferOutOfCombat('NeedsUpdateButtonSettings') then return end
 	local db = AB.db[barName]
 	local bar = AB.handledBars[barName]
 
@@ -272,6 +279,9 @@ function AB:PositionAndSizeBar(barName)
 	local button, lastButton, lastColumnButton, anchorRowButton, lastShownButton
 
 	-- paging needs to be updated even if the bar is disabled
+	if bar.id == 1 then
+		AB:UpdateBar1Paging()
+	end
 	local defaults = AB.barDefaults[barName]
 	local page = AB:GetPage(barName, defaults.page, defaults.conditions)
 	RegisterStateDriver(bar, 'page', page)
@@ -323,6 +333,10 @@ function AB:PositionAndSizeBar(barName)
 	end
 
 	E:SetMoverSnapOffset('ElvAB_'..bar.id, db.buttonSpacing * 0.5)
+
+	if bar.id > 1 and bar.id < 7 and AB:UpdateBar1Paging() then
+		AB:PositionAndSizeBar('bar1')
+	end
 end
 
 function AB:CreateBar(id)
@@ -370,7 +384,7 @@ function AB:CreateBar(id)
 		control:ChildUpdate('state', newstate)
 	]])
 
-	E:CreateMover(bar, 'ElvAB_'..id, L["Bar "]..id, nil, nil, nil, 'ALL,ACTIONBARS', nil, 'actionbar,playerBars,bar'..id)
+	E:CreateMover(bar, 'ElvAB_'..id, L["Bar "]..id, nil, nil, function() AB:UpdateButtonConfig(barKey) end, 'ALL,ACTIONBARS', nil, 'actionbar,playerBars,bar'..id)
 
 	return bar
 end
@@ -618,6 +632,7 @@ function AB:UpdateButtonSettings(specific)
 		if AB:TotemBarEnabled() then
 			AB:PositionAndSizeTotemBar()
 		end
+		AB.SetupSpellOverlay()
 	end
 end
 
@@ -720,6 +735,8 @@ function AB:Bar_OnEnter(bar)
 end
 
 function AB:Bar_OnLeave(bar)
+	if bar == AB.flyoutBar then return end
+
 	if bar:GetParent() == AB.fadeParent and not AB.fadeParent.mouseLock then
 		local a = 1 - (AB.db.globalFadeAlpha or 0)
 		E:UIFrameFadeOut(AB.fadeParent, 0.2, AB.fadeParent:GetAlpha(), a)
@@ -736,6 +753,31 @@ end
 
 function AB:Button_OnLeave(button)
 	AB:Bar_OnLeave(button:GetParent())
+end
+
+function AB:GetFlyoutDirection(bar, direction)
+	if direction ~= 'AUTOMATIC' then return direction or 'UP' end
+
+	local point = E:GetScreenQuadrant(bar.mover or bar)
+	if point == 'LEFT' then return 'RIGHT' end
+	if point == 'RIGHT' then return 'LEFT' end
+	return strmatch(point, 'TOP') and 'DOWN' or 'UP'
+end
+
+function AB:SpellFlyout_Update(flyout)
+	local button = flyout:IsShown() and flyout:GetParent()
+	local bar = button and button.parentName and button:GetParent() or nil
+	if bar and (not bar.id or AB.handledBars['bar'..bar.id] ~= bar) then bar = nil end
+	if bar == AB.flyoutBar then return end
+
+	local old = AB.flyoutBar
+	AB.flyoutBar = bar
+	if old and not old:IsMouseOver() then
+		AB:Bar_OnLeave(old)
+	end
+	if bar then
+		AB:Bar_OnEnter(bar)
+	end
 end
 
 local function RegisterFadeUnitEvent(frame, event, unit1, unit2)
@@ -930,6 +972,10 @@ function AB:GetHotkeyConfig(db)
 	return font, size, flags, anchor, offsetX, offsetY, AB:GetTextJustify(anchor), { color.r or 1, color.g or 1, color.b or 1 }, show
 end
 
+local function PostKeybind(_, button)
+	AB:FixKeybindText(button)
+end
+
 function AB:UpdateButtonConfig(barName, buttonName)
 	if AB:DeferOutOfCombat('NeedsUpdateButtonSettings') then return end
 
@@ -995,6 +1041,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 	config.colors.usable = E:SetColorTable(config.colors.usable, AB.db.usableColor)
 	config.colors.notUsable = E:SetColorTable(config.colors.notUsable, AB.db.notUsableColor)
 	config.handleOverlay = AB.db.handleOverlay
+	config.flyoutDirection = AB:GetFlyoutDirection(bar, db.flyoutDirection)
 	SetModifiedClick('PICKUPACTION', AB.db.movementModifier)
 
 	if not buttonName then
@@ -1005,7 +1052,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 		local keyTarget = format('%s%d', buttonName, i)
 		config.keyBoundTarget = keyTarget -- for LAB
 		button.keyBoundTarget = keyTarget -- for bind mode
-		button.postKeybind = AB.FixKeybindText
+		button.postKeybind = PostKeybind
 
 		button:SetAttribute('buttonlock', AB.db.lockActionBars or nil)
 		button:SetAttribute('checkselfcast', AB.db.checkSelfCast or nil)
@@ -1104,38 +1151,56 @@ end
 
 do
 	local LCG = E.Libs.CustomGlow
-	local spellOverlayFrame, spellOverlayElapsed
+	local isOverlayed = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed or IsSpellOverlayed
+	local ticker
+	local active, wanted = {}, {}
 
-	function AB.SpellOverlay_OnUpdate(_, e)
-		spellOverlayElapsed = spellOverlayElapsed + e
-		if spellOverlayElapsed < 0.25 then return end
-		spellOverlayElapsed = 0
+	-- The glow settings can stop all effects without changing the action slots.
+	hooksecurefunc(E, 'StopAllCustomGlows', function() wipe(active) end)
 
+	local function UpdateSpellOverlay()
+		if not AB.db.handleOverlay then return AB.SetupSpellOverlay() end
+
+		local style = E.db.general.customGlow.style
 		for _, bar in pairs(AB.handledBars) do
-			for _, button in ipairs(bar.buttons) do
-				if button:IsShown() then
-					local action = tonumber(button:GetAttribute('action'))
-					if action and AB.db.handleOverlay then
-						local spellID = C_ActionBar.GetSpellID(action)
-						if spellID and IsSpellOverlayed(spellID) then
-							LCG.ShowOverlayGlow(button)
-						else
-							LCG.HideOverlayGlow(button)
-						end
-					else
-						LCG.HideOverlayGlow(button)
+			if bar:IsVisible() and bar:GetEffectiveAlpha() > 0 then
+				for _, button in ipairs(bar.buttons) do
+					if button:IsVisible() and button._state_type == 'action' and button._state_action then
+						local spellID = C_ActionBar.GetSpellID(button._state_action)
+						if spellID and isOverlayed(spellID) then wanted[button] = true end
 					end
 				end
 			end
 		end
+
+		for button, previous in next, active do
+			if not wanted[button] or previous ~= style then
+				LCG.HideOverlayGlow(button, previous)
+				active[button] = nil
+			end
+		end
+		for button in next, wanted do
+			if not active[button] then
+				LCG.ShowOverlayGlow(button)
+				active[button] = style
+			end
+			wanted[button] = nil
+		end
 	end
 
 	function AB.SetupSpellOverlay()
-		if not IsSpellOverlayed then return end
-
-		spellOverlayFrame = CreateFrame('Frame')
-		spellOverlayElapsed = 0
-		spellOverlayFrame:SetScript('OnUpdate', AB.SpellOverlay_OnUpdate)
+		if AB.db.handleOverlay and isOverlayed and C_ActionBar and C_ActionBar.GetSpellID then
+			if not ticker then
+				ticker = C_Timer.NewTicker(0.25, UpdateSpellOverlay)
+			end
+		elseif ticker then
+			ticker:Cancel()
+			ticker = nil
+			for button, previous in next, active do
+				LCG.HideOverlayGlow(button, previous)
+				active[button] = nil
+			end
+		end
 	end
 end
 
@@ -1160,10 +1225,67 @@ function AB:LAB_MouseDown()
 	end
 end
 
+local keyPressPool = {}
+
+local function KeyPress_OnFinished(anim)
+	anim.frame:Hide()
+	anim.frame:ClearAllPoints()
+	tinsert(keyPressPool, anim.frame)
+end
+
+local function KeyPress_Create()
+	local frame = CreateFrame('Frame', nil, UIParent)
+
+	local texture = frame:CreateTexture()
+	texture:SetTexture([[Interface\Cooldown\star4]])
+	texture:SetAlpha(0)
+	texture:SetAllPoints()
+	texture:SetBlendMode('ADD')
+	frame.texture = texture
+
+	local anim = texture:CreateAnimationGroup()
+	anim:SetScript('OnFinished', KeyPress_OnFinished)
+	anim.frame = frame
+	frame.anim = anim
+
+	local alpha = anim:CreateAnimation('Alpha')
+	alpha:SetChange(1)
+	alpha:SetDuration(0)
+	alpha:SetOrder(1)
+
+	frame.scale = anim:CreateAnimation('Scale')
+	frame.scale:SetDuration(0.2)
+	frame.scale:SetOrder(2)
+
+	frame.rotation = anim:CreateAnimation('Rotation')
+	frame.rotation:SetDuration(0.2)
+	frame.rotation:SetOrder(2)
+
+	return frame
+end
+
+function AB:KeyPress_PreClick()
+	if not self:IsVisible() or self:GetEffectiveAlpha() == 0 then return end
+
+	local db = AB.db.keyPressAnimation
+	local frame = tremove(keyPressPool) or KeyPress_Create()
+	frame.texture:SetVertexColor(db.color.r, db.color.g, db.color.b)
+	frame.scale:SetScale(db.scale, db.scale)
+	frame.rotation:SetDegrees(db.rotation)
+	frame:SetFrameStrata(self:GetFrameStrata())
+	frame:SetFrameLevel(self:GetFrameLevel() + 10)
+	frame:SetAllPoints(self)
+	frame:Show()
+	frame.anim:Play()
+end
+
 function AB:LAB_ButtonCreated(button)
 	-- this fixes Key Down getting the pushed texture stuck
 	button:HookScript('OnMouseUp', AB.LAB_MouseUp)
 	button:HookScript('OnMouseDown', AB.LAB_MouseDown)
+	if E.private.actionbar.keyPressAnimation then
+		button:HookScript('PreClick', AB.KeyPress_PreClick)
+	end
 end
 
 function AB:LAB_ButtonUpdate(button)
@@ -1253,7 +1375,6 @@ function AB:Initialize()
 
 	AB:DisableBlizzard()
 	AB:SetupMicroBar()
-	AB:UpdateBar1Paging()
 
 	for i = 1, 10 do
 		AB:CreateBar(i)
@@ -1266,8 +1387,12 @@ function AB:Initialize()
 	AB:UpdateButtonSettings()
 	AB:UpdatePetCooldownSettings()
 	AB:ToggleCooldownOptions()
-	AB.SetupSpellOverlay()
 	AB:LoadKeyBinder()
+
+	if _G.SpellFlyout then
+		AB:HookScript(_G.SpellFlyout, 'OnShow', 'SpellFlyout_Update')
+		AB:HookScript(_G.SpellFlyout, 'OnHide', 'SpellFlyout_Update')
+	end
 
 	if not IsAddOnLoaded('Blizzard_MacroUI') then
 		AB:SecureHook('LoadAddOn', 'RegisterMacro')
