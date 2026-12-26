@@ -7,7 +7,7 @@ local select, next, ipairs = select, next, ipairs
 local format = string.format
 local CreateFrame = CreateFrame
 
-local GetInventorySlotInfo = C_Item.GetInventorySlotInfo
+local GetInventorySlotInfo = GetInventorySlotInfo
 local GetItemInfo = GetItemInfo
 local GetNumFactions = GetNumFactions
 local hooksecurefunc = hooksecurefunc

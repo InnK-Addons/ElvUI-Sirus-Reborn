@@ -4,30 +4,27 @@ local S = E:GetModule("Skins")
 local _G = _G
 local hooksecurefunc = hooksecurefunc
 
-local function SkinItemRows()
-	local scrollFrame = _G.BlackMarketScrollFrame
-	if not scrollFrame then return end
+local function SkinItemRow(button)
+	if button.ElvSkinned then return end
+	button.ElvSkinned = true
 
-	for _, button in pairs(scrollFrame.buttons or {}) do
-		if button and not button.ElvSkinned then
+	local iconTex = button.Item and button.Item.IconTexture
+	local iconPath = iconTex and iconTex.GetTexture and iconTex:GetTexture()
 
-			local iconTex = button.Item and button.Item.IconTexture
-			local iconPath = iconTex and iconTex.GetTexture and iconTex:GetTexture()
+	button:StripTextures()
+	S:HandleButton(button)
+	S:HandleSelectedTexture(button.Selection)
 
-			button:StripTextures()
-			S:HandleButton(button)
-			S:HandleSelectedTexture(button.Selection)
-
-			if button.Item then
-				S:HandleItemButton(button.Item)
-				if iconTex and iconPath then
-					iconTex:SetTexture(iconPath)
-				end
-			end
-
-			button.ElvSkinned = true
+	if button.Item then
+		S:HandleItemButton(button.Item)
+		if iconTex and iconPath then
+			iconTex:SetTexture(iconPath)
 		end
 	end
+end
+
+local function UpdateItemRows(scrollBox)
+	scrollBox:ForEachFrame(SkinItemRow)
 end
 
 local function SkinMoneyFrame(mf)
@@ -78,14 +75,9 @@ local function LoadSkin()
 		col:SetTemplate("Transparent")
 	end
 
-	local scrollFrame = _G.BlackMarketScrollFrame
-	if scrollFrame then
-		scrollFrame:StripTextures()
-		S:HandleSirusScrollBar(_G.BlackMarketScrollFrameScrollBar)
-
-		hooksecurefunc("BlackMarketScrollFrame_Update", SkinItemRows)
-		SkinItemRows()
-	end
+	S:HandleSirusScrollBar(frame.ScrollBar)
+	hooksecurefunc(frame.ScrollBox, "Update", UpdateItemRows)
+	UpdateItemRows(frame.ScrollBox)
 
 	if frame.HotDeal then
 		local hotDeal = frame.HotDeal
