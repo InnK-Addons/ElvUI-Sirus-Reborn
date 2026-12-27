@@ -1,6 +1,6 @@
 local E, L, V, P, G = unpack(ElvUI)
 local B = E:GetModule('Bags')
-local D = B:NewModule('Deconstruct', 'AceHook-3.0', 'AceEvent-3.0', 'AceComm-3.0')
+local D = B:NewModule('Deconstruct', 'AceHook-3.0', 'AceEvent-3.0')
 local LIS = E.Libs.ItemSearch
 local LCG = E.Libs.CustomGlow
 
@@ -848,11 +848,9 @@ function D:LEARNED_SPELL_IN_TAB()
 	D:UpdateButtonState()
 end
 
-function D:INVOKE_CLIENT_BUTTON(_, msg)
-	if msg and strfind(msg, tostring(D.PrimeDEID), 1, true) then
-		D:UpdateProfessions()
-		D:UpdateButtonState()
-	end
+function D:UPDATE_EXTRA_ACTIONBAR_EX()
+	D:UpdateProfessions()
+	D:UpdateButtonState()
 end
 
 function D:GET_ITEM_INFO_RECEIVED(_, itemID, success)
@@ -925,13 +923,13 @@ function D:InitializeExternal()
 
 		D:RegisterEvent('BAG_UPDATE')
 		D:RegisterEvent('SKILL_LINES_CHANGED')
-		D:RegisterComm('INVOKE_CLIENT_BUTTON', 'INVOKE_CLIENT_BUTTON')
 		D:RegisterEvent('SPELLS_CHANGED')
 		D:RegisterEvent('LEARNED_SPELL_IN_TAB')
 
 		if eventFrame.RegisterCustomEvent then
 			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'BAG_UPDATE_DELAYED')
 			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'GET_ITEM_INFO_RECEIVED')
+			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'UPDATE_EXTRA_ACTIONBAR_EX')
 		end
 
 		D.RuntimeInitialized = true
