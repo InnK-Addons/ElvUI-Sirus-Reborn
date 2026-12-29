@@ -291,7 +291,7 @@ function UF:UpdateComboDisplay(event, unit)
 	if db.combobar.enable then
 		local inVehicle = UnitHasVehicleUI("player") or UnitHasVehicleUI("vehicle")
 
-		if not inVehicle and E.myclass ~= "ROGUE" and (E.myclass ~= "DRUID" or (E.myclass == "DRUID" and GetShapeshiftForm() ~= 3)) then
+		if not inVehicle and E.myclass ~= "ROGUE" and (E.myclass ~= "DRUID" or (E.myclass == "DRUID" and GetShapeshiftFormID() ~= CAT_FORM)) then
 			element:Hide()
 			ToggleIfChanged(self, element)
 		else
