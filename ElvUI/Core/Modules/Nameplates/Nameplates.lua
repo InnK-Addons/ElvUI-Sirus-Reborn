@@ -126,6 +126,29 @@ function NP:GetSirusStackLayout()
 	return "COLUMN"
 end
 
+function NP:SetSirusStackLayout(layout)
+	if not NP:IsSirusNameplates() then return end
+
+	E:SetCVar("nameplateAllowOverlap", layout == "OVERLAP" and 1 or 0)
+
+	if layout ~= "OVERLAP" then
+		E:SetCVar("nameplateStackMode", layout == "PILE" and 0 or 1)
+	end
+
+	NP:RefreshSirusPlateSizes()
+end
+
+function NP:RefreshSirusPlateSizes()
+	NP.sirusStackHeight = nil
+	NP:UpdateClickableSizes()
+
+	for plate in pairs(NP.CreatedPlates) do
+		if plate.ElvUIFrame then
+			NP:SetSize(plate)
+		end
+	end
+end
+
 function NP:HookSirusStackLayout()
 	local registry = _G.CVarCallbackRegistry
 	if NP.sirusStackLayoutHooked or not registry then return end
@@ -133,8 +156,7 @@ function NP:HookSirusStackLayout()
 	NP.sirusStackLayoutHooked = true
 
 	local function OnStackLayoutChanged()
-		NP.sirusStackHeight = nil
-		NP:UpdateClickableSizes()
+		NP:RefreshSirusPlateSizes()
 	end
 
 	registry:RegisterCallback("nameplateAllowOverlap", OnStackLayoutChanged, NP)
@@ -150,14 +172,7 @@ function NP:HookSirusPlateSize()
 	NP.sirusPlateSizeHooked = true
 
 	hooksecurefunc(driver, "UpdateNamePlateClickInsets", function()
-		NP.sirusStackHeight = nil
-		NP:UpdateClickableSizes()
-
-		for plate in pairs(NP.CreatedPlates) do
-			if plate.ElvUIFrame then
-				NP:SetSize(plate)
-			end
-		end
+		NP:RefreshSirusPlateSizes()
 	end)
 
 	hooksecurefunc(driver, "UpdateNamePlateHitTestArea", function(_, unit)
@@ -672,22 +687,22 @@ local function GetPlateSize(unitType)
 end
 
 function NP:SetSize(frame)
+	local unitFrame = frame.ElvUIFrame
+	local width, height, mult, plateHeight = GetPlateSize(unitFrame and unitFrame.UnitType)
+
+	if unitFrame and NP:IsSirusNameplates() then
+		unitFrame:ClearAllPoints()
+		unitFrame:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
+		unitFrame:SetSize(width, height)
+	end
+
 	if InCombatLockdown() then
 		NP.ResizeQueue[frame] = true
-	else
-		local unitFrame = frame.ElvUIFrame
-		local width, height, mult, plateHeight = GetPlateSize(unitFrame and unitFrame.UnitType)
-
-		frame:SetSize(width * mult, plateHeight)
-
-		if unitFrame and NP:IsSirusNameplates() then
-			unitFrame:ClearAllPoints()
-			unitFrame:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
-			unitFrame:SetSize(width, height)
-		end
-
-		NP.ResizeQueue[frame] = nil
+		return
 	end
+
+	frame:SetSize(width * mult, plateHeight)
+	NP.ResizeQueue[frame] = nil
 end
 
 function NP:GetSirusStackHeight()

@@ -296,7 +296,7 @@ local function GetPreviewAura(auraType)
 	local name, _, icon = GetSpellInfo(spellID)
 	return {
 		name = name, icon = icon or [[Interface\Icons\INV_Misc_QuestionMark]],
-		applications = 1, dispelName = "Magic", duration = 30,
+		applications = 5, dispelName = "Magic", duration = 30,
 		expirationTime = GetTime() + 20, spellId = spellID
 	}
 end
