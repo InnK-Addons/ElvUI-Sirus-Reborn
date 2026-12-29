@@ -1691,7 +1691,7 @@ local whoExtensionIndex
 local function WhoExtensionInfo(name)
 	whoExtensionIndex = whoExtensionIndex + 1
 
-	local infoName, _, _, _, _, _, _, itemLevel, mythicRating, category = _G.GetWhoInfo(whoExtensionIndex)
+	local infoName, _, _, _, _, _, _, _, itemLevel, mythicRating, category = _G.GetWhoInfo(whoExtensionIndex)
 	if infoName and infoName == name then
 		return itemLevel, mythicRating, category
 	end
@@ -2727,7 +2727,7 @@ function CH:FCFTab_UpdateColors(tab, selected)
 
 	-- actual chat tab and other
 	local chat = CH:GetOwner(tab)
-	if not chat then return end
+	if not chat or CH:GetTab(chat) ~= tab then return end
 
 	tab.selected = selected
 
