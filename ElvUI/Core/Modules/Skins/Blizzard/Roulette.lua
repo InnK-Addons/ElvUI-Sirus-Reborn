@@ -119,17 +119,15 @@ local function LoadSkin()
 
 	if frame.OverlayFrame then
 		frame.OverlayFrame:SetPoint("CENTER", -2, 140)
+	end
 
-		if frame.OverlayFrame.Background then frame.OverlayFrame.Background:SetAlpha(0) end
+	if frame.ArtOverlay then
+		frame.ArtOverlay:StripTextures()
 
-		if frame.OverlayFrame.ArtOverlay then
-			frame.OverlayFrame.ArtOverlay:StripTextures()
-
-			local lineTexture = frame.OverlayFrame.ArtOverlay:CreateTexture()
-			lineTexture:Size(3, 122)
-			lineTexture:SetPoint("CENTER")
-			lineTexture:SetTexture(0.8, 0, 0)
-		end
+		local lineTexture = frame.ArtOverlay:CreateTexture()
+		lineTexture:Size(3, 122)
+		lineTexture:SetPoint("CENTER")
+		lineTexture:SetTexture(0.8, 0, 0)
 	end
 
 	local skipAnimation = _G.Custom_RouletteFrameSkipAnimation
