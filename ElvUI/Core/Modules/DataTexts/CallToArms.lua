@@ -60,7 +60,7 @@ local function OnEvent(self)
 end
 
 local function OnClick()
-	ToggleFrame(_G.LFDParentFrame)
+	_G.ToggleLFDParentFrame()
 end
 
 local function ApplySettings(self, hex)

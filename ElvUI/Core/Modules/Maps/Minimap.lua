@@ -46,10 +46,10 @@ local menuList = {
 	{ text = _G.TALENTS_BUTTON, microOffset = 'TalentMicroButton', func = _G.ToggleTalentFrame },
 	{ text = _G.GUILD, microOffset = 'SocialsMicroButton', func = _G.ToggleGuildFrame },
 	{ text = _G.ACHIEVEMENT_BUTTON, microOffset = 'AchievementMicroButton', func = _G.ToggleAchievementFrame, icon = E.Media.Textures.GoldCoins },
-	{ text = _G.LFG_TITLE, microOffset = 'LFDMicroButton', func = function() ToggleFrame(_G.LFDParentFrame) end },
+	{ text = _G.LFG_TITLE, microOffset = 'LFDMicroButton', func = _G.ToggleLFDParentFrame },
 	{ text = L["Calendar"], func = function() _G.GameTimeFrame:Click() end, icon = [[Interface\Calendar\MeetingIcon]], cropIcon = 1 },
 	{ text = _G.BATTLEFIELD_MINIMAP, func = _G.ToggleBattlefieldMinimap, icon = [[Interface\ICONS\Inv_Misc_Map_01]], cropIcon = 1 },
-	{ text = _G.LOOKING_FOR_RAID, func = function() ToggleFrame(_G.LFRParentFrame) end, icon = [[Interface\LFGFrame\LFGIcon-Raid]], cropIcon = 1 },
+	{ text = _G.LOOKING_FOR_RAID, func = _G.ToggleRaidBrowser, icon = [[Interface\LFGFrame\LFGIcon-Raid]], cropIcon = 1 },
 	{ text = _G.QUEST_LOG, microOffset = 'QuestLogMicroButton', func = function() ToggleFrame(_G.QuestLogFrame) end },
 }
 
@@ -150,25 +150,6 @@ function M:ADDON_LOADED(event, addon)
 	end
 end
 
-function M:CreateMinimapTrackingDropdown()
-	local dropdown = CreateFrame('Frame', 'ElvUIMiniMapTrackingDropDown', UIParent, 'UIDropDownMenuTemplate')
-	dropdown:SetID(1)
-	dropdown:SetClampedToScreen(true)
-	dropdown:Hide()
-
-	_G.UIDropDownMenu_SetInitializeFunction(dropdown, _G.MiniMapTrackingDropDown_Initialize)
-	_G.UIDropDownMenu_SetDisplayMode(dropdown, 'MENU')
-	dropdown.noResize = true
-
-	return dropdown
-end
-
-function M:MinimapTracking_UpdateTracking()
-	if _G.UIDROPDOWNMENU_OPEN_MENU == M.TrackingDropdown then
-		_G.UIDropDownMenu_Refresh(M.TrackingDropdown)
-	end
-end
-
 function M:Minimap_OnShow()
 	M:UpdateIcons()
 end
@@ -205,11 +186,10 @@ function M:Minimap_OnMouseDown(btn)
 	elseif btn == 'RightButton' then
 		local button = _G.MiniMapTrackingButton
 		if button then
-			button:Click()
-
-			local menu = M.TrackingDropdown
-			if menu and E.private.general.minimap.hideTracking then
-				_G.ToggleDropDownMenu(1, nil, menu, 'cursor')
+			if E.private.general.minimap.hideTracking then
+				_G.MenuUtil.CreateContextMenu(self, button.menuGenerator)
+			else
+				button:SetMenuOpen(not button:IsMenuOpen())
 			end
 		end
 	else
@@ -875,10 +855,8 @@ function M:Initialize()
 		_G.MinimapZoomOut,
 	}
 
-	M:RegisterEvent('MINIMAP_UPDATE_TRACKING', M.MinimapTracking_UpdateTracking)
 
 	--Create the new minimap tracking dropdown frame and initialize it
-	M.TrackingDropdown = M:CreateMinimapTrackingDropdown()
 
 	if _G.TimeManagerClockButton then
 		tinsert(killFrames, _G.TimeManagerClockButton)
