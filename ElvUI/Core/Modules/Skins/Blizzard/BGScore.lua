@@ -186,7 +186,7 @@ S:AddCallback("Skin_WorldStateScore", function()
 				end
 			end
 
-			local _, currentMax = scrollBar:GetMaxMinValues()
+			local _, currentMax = scrollBar:GetMinMaxValues()
 			if currentMax ~= maxV then
 				scrollBar:SetMinMaxValues(0, maxV)
 			end
@@ -200,7 +200,7 @@ S:AddCallback("Skin_WorldStateScore", function()
 		local _, name, faction, classToken, realm, classTextColor, nameText
 
 		for i = 1, MAX_WORLDSTATE_SCORE_BUTTONS do
-			name, _, _, _, _, faction, _, _, _, classToken = GetBattlefieldScore(offset + i)
+			name, _, _, _, _, faction, _, _, classToken = GetBattlefieldScore(offset + i)
 
 			if name then
 				name, realm = split("-", name, 2)

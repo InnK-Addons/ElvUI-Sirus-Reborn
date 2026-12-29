@@ -37,7 +37,7 @@ function DT:UPDATE_BATTLEFIELD_SCORE()
 	data.myIndex = nil
 
 	for i = 1, GetNumBattlefieldScores() do
-		local name, killingBlows, honorableKills, deaths, honorGained, _, _, _, _, _, damageDone, healingDone = GetBattlefieldScore(i)
+		local name, killingBlows, honorableKills, deaths, honorGained, _, _, _, _, damageDone, healingDone = GetBattlefieldScore(i)
 
 		if name == E.myname then
 			data.myIndex = i

@@ -70,7 +70,7 @@ function NP:CheckBGHealers()
 
 	local name, _, classToken, damageDone, healingDone
 	for i = 1, GetNumBattlefieldScores() do
-		name, _, _, _, _, _, _, _, _, classToken, damageDone, healingDone = GetBattlefieldScore(i)
+		name, _, _, _, _, _, _, _, classToken, damageDone, healingDone = GetBattlefieldScore(i)
 		if name and classToken and E.HealingClasses[classToken] then
 			name = match(name, "([^%-]+).*")
 			if name and healingDone > (damageDone * 2) then
