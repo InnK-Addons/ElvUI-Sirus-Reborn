@@ -21,7 +21,7 @@ local UnitInRaid = UnitInRaid
 local GetNumFriends = GetNumFriends
 local GetFriendInfo = GetFriendInfo
 local InviteUnit = InviteUnit
-local GetGuildCharacterCategory = GetGuildCharacterCategory
+local GetGuildCharacterCategory = C_Guild.GetGuildCharacterCategory
 local GetSpellInfo = GetSpellInfo
 
 local menuList = {
@@ -81,7 +81,7 @@ local function SortAlphabeticName(a, b)
 end
 
 local function GetCategoryIcon(name)
-	if not (name and GetGuildCharacterCategory) then return end
+	if not name then return end
 
 	local categoryID = GetGuildCharacterCategory(name)
 	if not (categoryID and categoryID ~= 0) then return end

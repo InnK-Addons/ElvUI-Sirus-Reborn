@@ -22,9 +22,9 @@ local UnitInParty = UnitInParty
 local UnitInRaid = UnitInRaid
 local IsAltKeyDown = IsAltKeyDown
 local InviteUnit = InviteUnit
-local GetGuildCharacterCategory = GetGuildCharacterCategory
-local GetGuildMemberChallenge = GetGuildMemberChallenge
-local GetGuildMemberItemLevel = GetGuildMemberItemLevel
+local GetGuildCharacterCategory = C_Guild.GetGuildCharacterCategory
+local GetGuildMemberChallenge = C_Guild.GetGuildMemberChallenge
+local GetGuildMemberItemLevel = C_Guild.GetGuildMemberItemLevel
 local GetItemLevelColor = GetItemLevelColor
 local GetSpellInfo = GetSpellInfo
 local C_Hardcore = C_Hardcore
@@ -94,7 +94,7 @@ local function GetMemberIcons(name)
 
 	local icons = ''
 
-	local categoryID = GetGuildCharacterCategory and GetGuildCharacterCategory(name)
+	local categoryID = GetGuildCharacterCategory(name)
 	if categoryID and categoryID ~= 0 then
 		local categoryIcon = select(3, GetSpellInfo(categoryID))
 		if type(categoryIcon) == 'string' then
@@ -102,7 +102,7 @@ local function GetMemberIcons(name)
 		end
 	end
 
-	local challengeID = GetGuildMemberChallenge and GetGuildMemberChallenge(name)
+	local challengeID = GetGuildMemberChallenge(name)
 	if challengeID and challengeID ~= 0 and C_Hardcore and C_Hardcore.GetChallengeInfoByID then
 		local challengeIcon = select(3, C_Hardcore.GetChallengeInfoByID(challengeID))
 		if type(challengeIcon) == 'string' then
@@ -114,7 +114,7 @@ local function GetMemberIcons(name)
 end
 
 local function GetMemberItemLevel(name)
-	if not (name and GetGuildMemberItemLevel) then return end
+	if not name then return end
 
 	local itemLevel = GetGuildMemberItemLevel(name)
 	if not (itemLevel and itemLevel > 0) then return end
@@ -136,8 +136,9 @@ local function BuildGuildTable()
 		local statusInfo = onlinestatus[memberstatus] or ''
 
 		if connected then
+			name = E:StripMyRealm(name)
 			guildTable[#guildTable + 1] = {
-				name = E:StripMyRealm(name),	--1
+				name = name,					--1
 				rank = rank,					--2
 				level = level,					--3
 				zone = zone,					--4
