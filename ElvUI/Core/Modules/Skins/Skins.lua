@@ -1131,7 +1131,7 @@ function S:HandleTooltip(tooltip, scale, showHook)
 	tooltip:SetTemplate(true)
 
 	if showHook then
-		tooltip:HookScript('OnShow', function(tt) S:SetTemplate(tt) end)
+		tooltip:HookScript('OnShow', function(tt) tt:SetTemplate('Transparent') end)
 	end
 
 	if scale then
