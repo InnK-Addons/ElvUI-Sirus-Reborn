@@ -2146,6 +2146,18 @@ function E:DBConversions()
 		end
 	end
 
+	local bubbles = E.db.nameplates.chatBubbles
+	for old, new in next, { CHAT_MSG_BATTLEGROUND = 'CHAT_MSG_INSTANCE_CHAT', CHAT_MSG_BATTLEGROUND_LEADER = 'CHAT_MSG_INSTANCE_CHAT_LEADER' } do
+		if bubbles[old] ~= nil then
+			bubbles[new], bubbles[old] = bubbles[old], nil
+		end
+	end
+
+	if E.global.general.smallerWorldMap ~= nil then
+		E:SetCVar('miniWorldMap', E.global.general.smallerWorldMap)
+		E.global.general.smallerWorldMap = nil
+	end
+
 	if E.db.general.lootRoll.statusBarTexture == 'Clean' then
 		E.db.general.lootRoll.statusBarTexture = P.general.lootRoll.statusBarTexture
 	end

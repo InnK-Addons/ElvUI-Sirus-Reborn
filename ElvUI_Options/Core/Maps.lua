@@ -43,6 +43,7 @@ Maps.args.worldMap.args.generalGroup.args.smallerWorldMap = ACH:Toggle(L["Smalle
 
 Maps.args.worldMap.args.generalGroup.args.fadeMapWhenMoving = ACH:Toggle(L["MAP_FADE_TEXT"], nil, 4, nil, nil, nil, nil, function(_, value) E.global.general.fadeMapWhenMoving = value; WM:UpdateMapFade() end)
 Maps.args.worldMap.args.generalGroup.args.mapAlphaWhenMoving = ACH:Range(L["Map Opacity When Moving"], nil, 5, { min = 0, max = 1, step = .01, isPercent = true }, nil, nil, function(_, value) E.global.general.mapAlphaWhenMoving = value; WM:UpdateMapFade() end, function() return not E.global.general.fadeMapWhenMoving end)
+Maps.args.worldMap.args.generalGroup.args.fadeMapDuration = ACH:Range(L["Fade Duration"], nil, 6, { min = 0, max = 1, step = .01, isPercent = true }, nil, nil, function(_, value) E.global.general.fadeMapDuration = value; WM:UpdateMapFade() end, function() return not E.global.general.fadeMapWhenMoving end)
 
 Maps.args.worldMap.args.coordinatesGroup = ACH:Group(L["World Map Coordinates"], nil, 3, nil, function(info) return E.global.general.WorldMapCoordinates[info[#info]] end, function(info, value) E.global.general.WorldMapCoordinates[info[#info]] = value; WM:PositionCoords() end, function() return not E.private.worldmap.enable end)
 Maps.args.worldMap.args.coordinatesGroup.inline = true

@@ -9,6 +9,7 @@ G.general = {
 	allowDistributor = false,
 	fadeMapWhenMoving = true,
 	mapAlphaWhenMoving = 0.2,
+	fadeMapDuration = 0.2,
 	WorldMapCoordinates = {
 		enable = true,
 		position = 'BOTTOMLEFT',

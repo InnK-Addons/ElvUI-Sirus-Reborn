@@ -107,7 +107,7 @@ function M:UpdateMapFade(onShow)
 	local fader = _G.PlayerMovementFrameFader
 	if E.global.general.fadeMapWhenMoving then
 		local addFrame = onShow and fader.AddDeferredFrame or fader.AddFrame
-		addFrame(map, E.global.general.mapAlphaWhenMoving, 1, nil, MapShouldFade)
+		addFrame(map, E.global.general.mapAlphaWhenMoving, 1, E.global.general.fadeMapDuration, MapShouldFade)
 	else
 		fader.RemoveFrame(map)
 	end
