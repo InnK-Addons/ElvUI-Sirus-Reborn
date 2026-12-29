@@ -66,15 +66,23 @@ Events:
 
 local TalentQuery = LibStub("LibTalentQuery-1.0")
 
-local MAJOR, MINOR = "LibGroupTalents-1.0", 10067
+local MAJOR, MINOR = "LibGroupTalents-1.0", 10068
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 
-local GetNumTalentGroups = function(isInspect, isPet)
-	if not isInspect and not isPet and C_GlobalStorage and C_GlobalStorage.GetVar and C_GlobalStorage.GetVar("ASMSG_SPEC_INFO") == nil then
-		return 0
-	end
-	return _G.GetNumTalentGroups(isInspect, isPet)
+local COMM_PREFIX = "InnK-LGT1"
+local commEnabled = IsAddonMessagePrefixRegistered(COMM_PREFIX) or RegisterAddonMessagePrefix(COMM_PREFIX)
+
+local function GetNumTalentGroups(inspect, pet)
+	if not inspect and not pet and not C_Talent.IsSpecInfoLoaded() then return 0 end
+	return C_Talent.GetNumTalentGroups(inspect, pet) or 0
+end
+
+-- Sirus keeps the active build in slot 1 and the inspected alternate in slot 2.
+local function PlayerTalentSlot(group)
+	if not C_Talent.IsSpecInfoLoaded() then return end
+	if not group or group == C_Talent.GetActiveTalentGroup() then return 1 end
+	if group == C_Talent.GetLastSecondTalentGroup() then return 2 end
 end
 
 local ChatThrottleLib = _G.ChatThrottleLib
@@ -98,9 +106,6 @@ end
 
 local specChangers = {}
 for index,spellid in ipairs(_G.TALENT_ACTIVATION_SPELLS) do
-	if (index > 2) then
-		break
-	end
 	local spellname = GetSpellInfo(spellid)
 	if (spellname) then
 		specChangers[spellname] = index
@@ -116,6 +121,7 @@ frame:UnregisterAllEvents()
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_NAME_UPDATE")
 frame:RegisterEvent("PLAYER_TALENT_UPDATE")
+frame:RegisterCustomEvent("PLAYER_TALENT_UPDATE_EX")
 frame:RegisterEvent("UNIT_LEVEL")
 frame:RegisterEvent("UNIT_AURA")					-- Always get a UNIT_AURA when a unit's UnitIsVisible() changes
 frame:RegisterEvent("CHAT_MSG_ADDON")
@@ -134,7 +140,6 @@ if not lib.events then
 end
 
 local next, select, pairs, type = next, select, pairs, type
-local min = math.min
 local new, del, deepDel
 do
 	local list = setmetatable({},{__mode='k'})
@@ -237,7 +242,8 @@ end
 -- PLAYER_LOGIN
 function lib:PLAYER_LOGIN()
 	ChatThrottleLib = _G.ChatThrottleLib
-	lib.PLAYER_LOGIN = nil
+	frame:UnregisterEvent("PLAYER_LOGIN")
+	self:TriggerRefreshTalents(UnitGUID("player"), 2)
 end
 
 -- RAID_ROSTER_UPDATE
@@ -334,9 +340,8 @@ end
 
 -- OnRaidRosterUpdate
 function lib:OnRaidRosterUpdate()
-	local instanceType = select(2, IsInInstance())
-	if (instanceType == "pvp" or instanceType == "arena") then
-		self.distribution = "BATTLEGROUND"
+	if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+		self.distribution = "INSTANCE_CHAT"
 	else
 		if (IsInRaid()) then
 			self.distribution = "RAID"
@@ -450,7 +455,7 @@ local function ValidateUnit(r, guid)
 		local index = UnitInRaid(name)
 		if (index) then
 			r.unit = "raid"..index
-			return true
+			return UnitGUID(r.unit) == guid
 		else
 			if (UnitGUID("player") == guid) then
 				r.unit = "player"
@@ -565,6 +570,7 @@ do
 					while true do
 						local guid
 						local id = part1[1]
+						if not id or not id:match("^%x+$") then break end
 						if (id:len() < 12) then
 							-- Trimmed GUID, we'll prefix it with our own GUID's realm code
 							guid = format("%s%012X", UnitGUID("player"):sub(1, 6), tonumber(id, 16))
@@ -573,6 +579,7 @@ do
 						end
 
 						local r = self.roster[guid]
+						if comms and guid ~= UnitGUID(comms) then break end
 						if (not r) then
 							retInfo = format("Unexpected SetStorageString for ID %s", guid)
 							ret = true	-- Still return true, we just didn't want this string yet
@@ -605,6 +612,10 @@ do
 						local class = part1[3]
 						local active = tonumber(part1[4])
 						local numActive = tonumber(part1[5])
+						if not active or not numActive or active < 1 or active > numActive or numActive > 255 then
+							retInfo = "Invalid talent group"
+							break
+						end
 
 						if (r.level < 1) then
 							r.level = UnitLevel(r.name) or 0
@@ -643,7 +654,7 @@ do
 							end
 						end
 
-						if (talents) then
+						if talents and talents[active] then
 							r.talents = talents
 							r.active = active
 							r.numActive = numActive
@@ -678,13 +689,13 @@ end
 
 -- GetClassTalentData
 -- Builds an internal table for talent name -> tree/index lookups.
-function GetClassTalentData(unit)
+local function GetClassTalentData(unit)
 	local _, class = UnitClass(unit)
 	if (class) then
 		local data = lib.classTalentData[class]
 		if (not data) then
 			local isnotplayer = not UnitIsUnit("player", unit)
-			if (GetNumTalentTabs(isnotplayer) > 0) then
+			if GetNumTalentTabs(isnotplayer) >= 3 and GetNumTalents(1, isnotplayer) > 0 then
 				data = new()
 
 				for tab = 1, GetNumTalentTabs(isnotplayer) do
@@ -766,6 +777,7 @@ local function ReadTalentGroup(isnotplayer, group, class)
 	local numTabs = GetNumTalentTabs(isnotplayer)
 	if (numTabs and numTabs >= 3 and GetNumTalents(1, isnotplayer) > 0) then
 		local ctd = lib.classTalentData[class]
+		if not ctd then return end
 --[===[@debug@
 assert(ctd and ctd[1] and ctd[2] and ctd[3])
 assert(ctd[1].list and ctd[2].list and ctd[3].list)
@@ -773,8 +785,9 @@ assert(ctd[1].list and ctd[2].list and ctd[3].list)
 
 		local n = new()
 		for tab = 1, numTabs do
-			local branchLength = GetNumTalents(tab, isnotplayer, nil, group)
-			if (branchLength ~= #ctd[tab].list) then
+			local branchLength = GetNumTalents(tab, isnotplayer)
+			if not ctd[tab] or branchLength ~= #ctd[tab].list then
+				lib.classTalentData[class] = nil
 				-- Tab tree size is not what we expected for this class
 				del(n)
 				return
@@ -784,7 +797,12 @@ assert(ctd[1].list and ctd[2].list and ctd[3].list)
 			local trim
 			for i = 1,branchLength do
 				local name, icon, tier, column, currentRank, maxRank = GetTalentInfo(tab, i, isnotplayer, nil, group)
-				tinsert(t, currentRank)
+				if not currentRank then
+				del(t)
+				del(n)
+				return
+			end
+			tinsert(t, currentRank)
 				if (currentRank > 0) then
 					trim = i			-- We strip off trailing zeros from talent strings to save storage space
 				end
@@ -805,53 +823,32 @@ end
 
 -- TalentQuery_Ready
 function lib:TalentQuery_Ready(e, name, realm, unit)
-	GetClassTalentData(unit)
-
 	local guid = unit and UnitGUID(unit)
 	local r = guid and self.roster[guid]
-	if (r) then
-		local namerealm = realm and realm ~= "" and name .. "-" .. realm or name
-		local isnotplayer = not UnitIsUnit(unit, "player")
+	if not r then return end
+	local inspect = not UnitIsUnit(unit, "player")
+	local count = GetNumTalentGroups(inspect)
+	if count < 1 then return end
+	local active = C_Talent.GetActiveTalentGroup(inspect)
+	if not active or active < 1 or active > count then return end
+	local slot = inspect and active or 1
+	if not GetTalentTabInfo(1, inspect, nil, slot) then return end
+	GetClassTalentData(unit)
 
-		if (GetTalentTabInfo(1, isnotplayer)) then
-			local active = GetActiveTalentGroup(isnotplayer)
-			local numActive = min(GetNumTalentGroups(isnotplayer) or 1, 2)
-			local listUnspent, invalid
-			local talents = new()
-
-			for group = 1,numActive do
-				local n = ReadTalentGroup(isnotplayer, group, r.class)
-				if (n and #n >= 3) then
-					talents[group] = n
-				else
-					invalid = true
-					break
-				end
-
-				local unspent = GetUnspentTalentPoints(isnotplayer, nil, group)
-				if (unspent and unspent > 0) then
-					if (not listUnspent) then
-						listUnspent = new()
-					end
-					listUnspent[group] = unspent
-				end
-			end
-
-			if (isnotplayer and (invalid or (listUnspent and listUnspent[active] or 0) > 0)) then
-				-- Unit didn't have all their points spent in active group, so we'll have another look in 10 seconds
-				-- Don't need to check when it's "player" because we get PLAYER_TALENT_UPDATE event on changes
-				self:TriggerRefreshTalents(guid, 10)
-			end
-
-			if (not invalid) then
-				if (active > numActive) then
-					-- May be better to discard instead? We'll see
-					active = 1
-				end
-				self:OnReceiveTalents(guid, unit, talents, active, numActive, listUnspent)
-			end
-		end
+	local branches = ReadTalentGroup(inspect, slot, r.class)
+	local unspent = GetUnspentTalentPoints(inspect, nil, slot)
+	if inspect and (not branches or (unspent or 0) > 0) then
+		self:TriggerRefreshTalents(guid, 10)
 	end
+	if not branches then return end
+	local talents = new()
+	talents[active] = branches
+	local listUnspent
+	if unspent and unspent > 0 then
+		listUnspent = new()
+		listUnspent[active] = unspent
+	end
+	self:OnReceiveTalents(guid, unit, talents, active, count, listUnspent)
 end
 TalentQuery.RegisterCallback(lib, "TalentQuery_Ready")
 TalentQuery.RegisterCallback(lib, "TalentQuery_Ready_Outsider")
@@ -963,7 +960,7 @@ function lib:GetGUIDGlyphs(guid, group)
 	local r = self.roster[guid]
 	if (r) then
 		local g = r.glyphs and r.glyphs[group or r.active]
-		if (g) then
+		if g and g ~= "" then
 			local temp = new(strsplit(",", g))
 			for i,str in ipairs(temp) do
 				temp[i] = tonumber(str)
@@ -986,7 +983,7 @@ function lib:GUIDHasGlyph(guid, glyphID, group)
 	local r = self.roster[guid]
 	if (r) then
 		local g = r.glyphs and r.glyphs[group or r.active]
-		if (g) then
+		if g and g ~= "" then
 			local temp = new(strsplit(",", g))
 			for i,str in ipairs(temp) do
 				local id = tonumber(str)
@@ -996,7 +993,7 @@ function lib:GUIDHasGlyph(guid, glyphID, group)
 						break
 					end
 				else
-					if (glyphID == GetSpellInfo(id)) then
+					if id and glyphID == GetSpellInfo(id) then
 						ret = true
 						break
 					end
@@ -1031,90 +1028,49 @@ function lib:RefreshPlayerGlyphs()
 		return
 	end
 
-	local glyphs = new()
-	local any
-	for talentGroup = 1,min(GetNumTalentGroups() or 1, 2) do
-		local list = new()
-		for i = 1,GetNumGlyphSockets() do
-			local enabled, glyphType, glyphSpell, icon = GetGlyphSocketInfo(i, talentGroup)
-			if (enabled and glyphType and glyphSpell) then
-				tinsert(list, glyphSpell)
-				any = true
-			end
+	if not C_Talent.IsSpecInfoLoaded() then return end
+	local active = C_Talent.GetActiveTalentGroup()
+	if not active or active < 1 then return end
+	local list = new()
+	for i = 1, NUM_GLYPH_SLOTS do
+		local enabled, glyphType, _, glyphSpell = GetGlyphSocketInfo(i, 1)
+		if enabled and glyphType and glyphSpell then
+			tinsert(list, glyphSpell)
 		end
-		glyphs[talentGroup] = table.concat(list, ",")
-		del(list)
 	end
-
+	local value = table.concat(list, ",")
+	del(list)
 	local oldGlyphs = r.glyphs
-	if (any) then
-		r.glyphs = glyphs
-	else
-		del(glyphs)
-	end
-
-	local change = (oldGlyphs and oldGlyphs[r.active]) ~= (r.glyphs and r.glyphs[r.active])
-	if (change) then
+	local changed = (oldGlyphs and oldGlyphs[active] or "") ~= value
+	r.glyphs = new()
+	r.glyphs[active] = value
+	del(oldGlyphs)
+	if changed then
 		self:SendMyGlyphs()
 		self.events:Fire("LibGroupTalents_GlyphUpdate", guid, "player")
 	end
-
-	del(oldGlyphs)
 end
 
 -- PLAYER_TALENT_UPDATE
 function lib:PLAYER_TALENT_UPDATE()
-	self:TriggerRefreshTalents(UnitGUID("player"), 2)
+	local guid = UnitGUID("player")
+	if guid and self.talentThrottle then self.talentThrottle[guid] = nil end
+	self:TriggerRefreshTalents(guid, 2)
 end
+lib.PLAYER_TALENT_UPDATE_EX = lib.PLAYER_TALENT_UPDATE
 
--- UNIT_SPELLCAST_SUCCEEDED
 function lib:UNIT_SPELLCAST_SUCCEEDED(unit, spell)
-	local newActiveGroup = specChangers[spell]
-	if (newActiveGroup) then
-		local guid = UnitGUID(unit)
-		local r = guid and self.roster[guid]
-		if (r) then
-			if (newActiveGroup == r.active) then
-				-- We obviously didn't see them switch from this set
-				self:GetGUIDRole(guid, true)
-				return
-			end
-
-			if (r.talents) then
-				local oldSet = r.talents[r.active]
-				local newSet = r.talents[newActiveGroup]
-				if (oldSet and newSet) then
-					-- We have the other talent set, so no need to refresh anything. Just compare and notify
-					r.active = newActiveGroup
-
-					local oldSpec, o1, o2, o3 = TalentWeight(oldSet, r.class)
-					local newSpec, n1, n2, n3 = TalentWeight(newSet, r.class)
-
-					if (o1 ~= n1 or o2 ~= n2 or o3 ~= n3) then
-						self.events:Fire("LibGroupTalents_Update", guid, unit, newSpec, n1, n2, n3, oldSpec, o1, o2, o3)
-					else
-						self.events:Fire("LibGroupTalents_Update", guid, unit, newSpec, n1, n2, n3)
-					end
-					self:GetGUIDRole(guid, true)
-					return
-				end
-			end
-
-			-- If we get this far, then someone probably gated to respec
-			self:RefreshTalentsByGUID(guid)
-		end
+	if specChangers[spell] and not UnitIsUnit("player", unit) then
+		self:TriggerRefreshTalents(UnitGUID(unit), 2)
 	end
 end
 
 -- TriggerRefreshTalents
 function lib:TriggerRefreshTalents(guid, delay)
-	if (not self.talentTimers) then
-		self.talentTimers = new()
-	end
-	if (guid) then
-		self.talentTimers[guid] = GetTime() + delay
-		frame:Show()
-	end
+	if not guid then return end
+	if not self.talentTimers then self.talentTimers = new() end
+	self.talentTimers[guid] = GetTime() + delay
+	frame:Show()
 end
 
 -- RefreshTalentsByUnit
@@ -1137,6 +1093,9 @@ function lib:RefreshTalentsByGUID(guid)
 
 	if (self.talentTimers) then
 		self.talentTimers[guid] = nil
+		if not next(self.talentTimers) then
+			self.talentTimers = del(self.talentTimers)
+		end
 	end
 
 	if (not self.talentThrottle) then
@@ -1252,6 +1211,9 @@ do
 
 					elseif (class == "SHAMAN") then
 						role = heavy == 1 and "caster" or heavy == 2 and "melee" or heavy == 3 and "healer"
+
+					elseif (class == "MONK") then
+						role = heavy == 1 and "tank" or heavy == 2 and "healer" or heavy == 3 and "melee"
 					end
 				end
 			end
@@ -1312,8 +1274,8 @@ function lib:GetGUIDTalents(guid, refetch)
 
 	if (not activeTalents or refetch) then
 		if (UnitIsUnit("player", unit)) then
-			self:RefreshPlayerGlyphs()
 			self:TalentQuery_Ready(nil, name, nil, unit)
+			self:RefreshPlayerGlyphs()
 
 		elseif ((UnitInRaid(unit) or UnitInParty(unit)) and UnitIsConnected(unit)) then
 			TalentQuery:Query(unit)
@@ -1335,7 +1297,7 @@ function lib:GetGUIDTalents(guid, refetch)
 			end
 
 			if (not r.glyphs and not skipGlyphs) then
-				if (r.version and r.version >= 15) then
+				if r.version then
 					if (CanCommQuery(guid)) then
 						-- They're in range to inspect, but we'll still want to ask for their glyphs
 						self:SendCommMessage("REQUESTGLYPHS", namerealm)
@@ -1354,11 +1316,11 @@ end
 
 -- SendCommMessage
 function lib:SendCommMessage(msg, target, channel)
-	if (msg) then
+	if commEnabled and msg and #msg + #COMM_PREFIX <= 254 then
 		if (ChatThrottleLib) then
-			ChatThrottleLib:SendAddonMessage("NORMAL", MAJOR, msg, channel or "WHISPER", target)
+			ChatThrottleLib:SendAddonMessage("NORMAL", COMM_PREFIX, msg, channel or "WHISPER", target)
 		else
-			SendAddonMessage(MAJOR, msg, channel or "WHISPER", target)
+			SendAddonMessage(COMM_PREFIX, msg, channel or "WHISPER", target)
 		end
 	end
 end
@@ -1386,7 +1348,8 @@ end
 
 -- CHAT_MSG_ADDON
 function lib:CHAT_MSG_ADDON(prefix, msg, channel, sender)
-	if (prefix == MAJOR) then
+	if (prefix == COMM_PREFIX) then
+		sender = Ambiguate(sender, "none")
 		if (sender == UnitName("player")) then
 			return
 		elseif (not UnitInRaid(sender) and not UnitInParty(sender)) then
@@ -1441,16 +1404,6 @@ function lib:CHAT_MSG_ADDON(prefix, msg, channel, sender)
 
 		elseif (cmd == "REQUESTTALENTS") then
 			if (Throttle(sender, "REQUESTTALENTS")) then
-				if ((r.version or 0) < 39) then
-					if (lib.sentToOld and lib.sentToOld[guid]) then
-						return
-					end
-					if (not lib.sentToOld) then
-						lib.sentToOld = new()
-					end
-					lib.sentToOld[guid] = time()
-				end
-
 				self:SendMyTalents(sender)
 				self:SendMyGlyphs(sender)
 			end
@@ -1463,9 +1416,6 @@ function lib:CHAT_MSG_ADDON(prefix, msg, channel, sender)
 		elseif (cmd == "HELLO") then
 			r.version = tonumber(str)
 			if (channel ~= "WHISPER") then
-				if (lib.sentToOld) then
-					lib.sentToOld[guid] = nil
-				end
 				if (UnitIsConnected(sender) and Throttle(sender, "HELLO")) then
 					self:SendCommMessage("HELLO "..MINOR, sender)
 					self:SendMyGlyphs(sender)
@@ -1573,7 +1523,7 @@ end
 -- GetActiveTalentGroup
 function lib:GetActiveTalentGroup(unit)
 	if (UnitIsUnit(unit, "player")) then
-		return GetActiveTalentGroup()
+		if C_Talent.IsSpecInfoLoaded() then return C_Talent.GetActiveTalentGroup() end
 	else
 		local guid = unit and UnitGUID(unit)
 		local r = guid and self.roster[guid]
@@ -1595,7 +1545,8 @@ end
 -- GetTalentTabInfo
 function lib:GetTalentTabInfo(unit, tab, group)
 	if (UnitIsUnit(unit, "player")) then
-		return GetTalentTabInfo(tab, nil, nil, group or GetActiveTalentGroup())
+		local slot = PlayerTalentSlot(group)
+		if slot then return GetTalentTabInfo(tab, nil, nil, slot) end
 	else
 		local guid = unit and UnitGUID(unit)
 		local r = guid and self.roster[guid]
@@ -1627,7 +1578,8 @@ end
 -- GetTalentInfo
 function lib:GetTalentInfo(unit, tab, index, group)
 	if (UnitIsUnit(unit, "player")) then
-		return GetTalentInfo(tab, index, nil, nil, group or GetActiveTalentGroup())
+		local slot = PlayerTalentSlot(group)
+		if slot then return GetTalentInfo(tab, index, nil, nil, slot) end
 	else
 		local _, class = UnitClass(unit)
 		if (class) then
@@ -1651,7 +1603,8 @@ end
 -- GetNumTalentTabs
 function lib:GetUnspentTalentPoints(unit, group)
 	if (UnitIsUnit(unit, "player")) then
-		return GetUnspentTalentPoints(nil, nil, group)
+		local slot = PlayerTalentSlot(group)
+		if slot then return GetUnspentTalentPoints(nil, nil, slot) end
 	else
 		local guid = unit and UnitGUID(unit)
 		local r = guid and self.roster[guid]

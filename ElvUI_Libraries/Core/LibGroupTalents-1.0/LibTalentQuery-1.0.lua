@@ -27,7 +27,7 @@ Example Usage:
 	end
 ]]
 
-local MAJOR, MINOR = "LibTalentQuery-1.0", 100086
+local MAJOR, MINOR = "LibTalentQuery-1.0", 100087
 
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
@@ -46,10 +46,9 @@ if not frame then
 	lib.frame = frame
 end
 frame:UnregisterAllEvents()
-frame:RegisterEvent("INSPECT_TALENT_READY")
+frame:RegisterEvent("INSPECT_READY")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LEAVING_WORLD")
-frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(this, event, ...)
 	return lib[event](lib, ...)
 end)
@@ -157,8 +156,6 @@ function lib:Query(unit)
 			error(("Bad argument #2 to 'Query'. Expected %q, received %q (%s)"):format("string", type(unit), tostring(unit)), 2)
 		elseif not UnitExists(unit) or not UnitIsPlayer(unit) then
 			error(("Bad argument #2 to 'Query'. %q is not a valid player unit"):format(tostring(unit)), 2)
-		elseif not UnitExists(unit) or not UnitIsPlayer(unit) then
-			error(("Bad argument #2 to 'Query'. %q does not require a server query before reading talents"):format("player"), 2)
 		else
 			local name = UnitFullName(unit)
 			if (not inspectQueue[name] and (not retryCooldown[name] or retryCooldown[name] < GetTime())) then
@@ -184,6 +181,13 @@ function lib:CheckInspectQueue()
 	end
 
 	if (not self.lastInspectTime or self.lastInspectTime < GetTime() - INSPECTTIMEOUT) then
+		local name = self.lastInspectName
+		if (self.lastInspectPending > 0 and name and inspectQueue[name]) then
+			-- No answer: let the others go first and retry this one later
+			garbageQueue[name] = inspectQueue[name]
+			retryCooldown[name] = GetTime() + RETRYCOOLDOWN
+			inspectQueue[name] = nil
+		end
 		self.lastInspectPending = 0
 	end
 
@@ -248,16 +252,14 @@ if not lib.NotifyInspect then -- don't hook twice
 	hooksecurefunc("NotifyInspect", function(...) return lib:NotifyInspect(...) end)
 end
 function lib:NotifyInspect(unit)
-	if (not (UnitExists(unit) and UnitIsVisible(unit) and UnitIsConnected(unit) and CheckInteractDistance(unit, 4))) then
+	if not UnitExists(unit) or not UnitIsPlayer(unit) or not CanInspect(unit) then
 		return
 	end
 	self.lastInspectUnit = unit
 	self.lastInspectGUID = UnitGUID(unit)
 	self.lastInspectTime = GetTime()
 	self.lastInspectName = UnitFullName(unit)
-	self.lastInspectPending = self.lastInspectPending + 1
-	local isnotplayer = not UnitIsUnit("player", unit)
-	self.lastInspectTree = GetTalentTabInfo(1, isnotplayer)		-- Talent tree names are available immediately
+	self.lastInspectPending = 1
 end
 
 -- Reset
@@ -267,72 +269,51 @@ function lib:Reset()
 	self.lastInspectTime = nil
 	self.lastInspectName = nil
 	self.lastInspectGUID = nil
-	self.lastInspectTree = nil
 end
 
--- INSPECT_TALENT_READY
-function lib:INSPECT_TALENT_READY()
-	-- [SIRUS] An untracked or late response must not consume the next inspect.
-	if self.lastInspectPending <= 0 then return end
-	self.lastInspectPending = self.lastInspectPending - 1
-
-	-- Results are valid only when we have received as many events as we have posted notifies
-	if (self.lastInspectName and self.lastInspectPending == 0) then
-		-- Check unit ID is still pointing to same actual unit
-		if (UnitGUID(self.lastInspectUnit) == self.lastInspectGUID) then
-			local guid = inspectQueue[self.lastInspectName]
-			inspectQueue[self.lastInspectName] = nil
-
-			local name, realm = strsplit("-", self.lastInspectName)
-
-			self.lastQueuedInspectReceived = GetTime()
-
-			-- Notify of expected talent results
-			local isnotplayer = not UnitIsUnit("player", self.lastInspectName)
-			local group = GetActiveTalentGroup(isnotplayer)
-			local tree1, _, spent1 = GetTalentTabInfo(1, isnotplayer, nil, group)
-			if (tree1 ~= self.lastInspectTree) then
-				-- Expected talent tree name to be the same as it was when we triggered the NotifyInspect()
-				garbageQueue[self.lastInspectName] = self.lastInspectGUID
-				self:Reset()
-				self:CheckInspectQueue()
-				return
-			end
-
-			local tree2, _, spent2 = GetTalentTabInfo(2, isnotplayer, nil, group)
-			local tree3, _, spent3 = GetTalentTabInfo(3, isnotplayer, nil, group)
-			if ((spent1 or 0) + (spent2 or 0) + (spent3 or 0) > 0) then
-				if (guid) then
-					-- It was in our queue
-					self.events:Fire("TalentQuery_Ready", name, realm, self.lastInspectUnit)
-				else
-					-- Also notify of non-expected ones, as it's entirely useful to refresh them if they're there
-					-- It is up to the receiving applicating to determine whether they want to receive the information
-					self.events:Fire("TalentQuery_Ready_Outsider", name, realm, self.lastInspectUnit)
-				end
-			else
-				-- Tree came back with zero points spent, probably an issue while logging in
-				garbageQueue[self.lastInspectName] = guid
-			end
-		end
-
-		self:Reset()
-		self:CheckInspectQueue()
+function lib:INSPECT_READY(guid)
+	if not guid or guid ~= self.lastInspectGUID or self.lastInspectPending == 0 then return end
+	local unit, fullName = self.lastInspectUnit, self.lastInspectName
+	self:Reset()
+	if UnitGUID(unit) ~= guid then
+		unit = GuidToUnitID(guid)
 	end
+	if not unit then return end
+
+	local queued = inspectQueue[fullName] == guid
+	if queued then
+		inspectQueue[fullName] = nil
+		self.lastQueuedInspectReceived = GetTime()
+	end
+
+	local inspect = not UnitIsUnit("player", unit)
+	local group = GetActiveTalentGroup(inspect)
+	local total = 0
+	if group then
+		for tab = 1, GetNumTalentTabs(inspect) do
+			local _, _, points = GetTalentTabInfo(tab, inspect, nil, group)
+			total = total + (points or 0)
+		end
+	end
+	if total > 0 then
+		local name, realm = UnitName(unit)
+		garbageQueue[fullName], retryCooldown[fullName] = nil, nil
+		self.events:Fire(queued and "TalentQuery_Ready" or "TalentQuery_Ready_Outsider", name, realm, unit)
+	elseif queued then
+		garbageQueue[fullName] = guid
+		retryCooldown[fullName] = GetTime() + RETRYCOOLDOWN
+	end
+	if not next(inspectQueue) and not next(garbageQueue) then frame:Hide() end
 end
 
 function lib:PLAYER_ENTERING_WORLD()
 	-- We can't inspect other's talents until now
-	-- We just get 0/0/0 back even though we get an INSPECT_TALENT_READY event
+	-- We just get 0/0/0 back even though we get an INSPECT_READY event
 	enteredWorld = true
 end
 
 function lib:PLAYER_LEAVING_WORLD()
 	enteredWorld = nil
-end
-
-function lib:PLAYER_LOGIN()
-	self.PLAYER_LOGIN = nil
 end
 
 lib:Reset()
