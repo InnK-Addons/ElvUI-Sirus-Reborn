@@ -299,7 +299,7 @@ function UF:UpdateComboDisplay(event, unit)
 			if inVehicle then
 				cp = GetComboPoints("vehicle", "target")
 			else
-				cp = GetComboPoints("player", "target")
+				cp = GetComboPoints("player", "player")
 			end
 
 			local custom_backdrop = UF.db.colors.customclasspowerbackdrop and UF.db.colors.classpower_backdrop
