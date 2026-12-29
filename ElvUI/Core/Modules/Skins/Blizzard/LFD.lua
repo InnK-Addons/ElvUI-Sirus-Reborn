@@ -756,15 +756,12 @@ local function LoadSkin()
 		end
 		MiniGameScoreFrameInset:StripTextures()
 		MiniGameScoreFrame:CreateBackdrop("Transparent")
-		if MiniGameScoreFrameContentScrollFrame then
-			MiniGameScoreFrameContentScrollFrame:StripTextures()
-			MiniGameScoreFrameContentScrollFrame:CreateBackdrop("Transparent")
-		end
+		local scrollFrame = MiniGameScoreFrame.ContentTable.ScrollFrame
+		scrollFrame:StripTextures()
+		scrollFrame:CreateBackdrop("Transparent")
 		if MiniGameScoreFrameCloseButton then S:HandleCloseButton(MiniGameScoreFrameCloseButton) end
 		S:HandleButton(MiniGameScoreFrameLeaveButton)
-		if MiniGameScoreFrameContentScrollFrameScrollBar then
-			S:HandleSirusScrollBar(MiniGameScoreFrameContentScrollFrameScrollBar)
-		end
+		S:HandleSirusScrollBar(scrollFrame.ScrollBar)
 	end)
 	MiniGameReadyStatus:HookScript("OnShow", function()
 		MiniGameReadyStatus:StripTextures()
@@ -1343,6 +1340,8 @@ local function SkinChallenges()
 		self.isSkinned = true
 	end
 
+	hooksecurefunc(ChallengesDungeonIconMixin, "SetUp", SkinInspectDungeonIcon)
+
 	hooksecurefunc(ChallengesInspectIconDungeonIconMixin, "SetUp", function(self)
 		SkinInspectDungeonIcon(self)
 		if self.Content and self.Content.MembersContainer and self.Content.MembersContainer.Members then
@@ -1350,10 +1349,6 @@ local function SkinChallenges()
 				SkinInspectMemberIcon(member)
 			end
 		end
-	end)
-
-	hooksecurefunc(ChallengesInspectMemberIconMixin, "OnLoad", function(self)
-		SkinInspectMemberIcon(self)
 	end)
 end
 
