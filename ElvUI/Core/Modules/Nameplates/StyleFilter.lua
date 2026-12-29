@@ -36,10 +36,10 @@ NP.TriggerConditions = {
 			[2] = "heroic",
 		},
 		raid = {
-			[1] = "normal",
-			[2] = "normal",
-			[3] = "heroic",
-			[4] = "heroic",
+			[3] = "normal",
+			[4] = "normal",
+			[5] = "heroic",
+			[6] = "heroic",
 		},
 	},
 	totems = {},
@@ -109,8 +109,11 @@ G.nameplates.uniqueUnitTypes = uniqueUnitTypes
 for unitType, units in pairs(uniqueUnitTypes) do
 	for spellID, unit in pairs(units) do
 		local name, _, texture = GetSpellInfo(spellID)
-		NP.TriggerConditions.uniqueUnits[unit] = {name, unitType, texture}
-		NP.UniqueUnits[name] = unit
+
+		if name then
+			NP.TriggerConditions.uniqueUnits[unit] = {name, unitType, texture}
+			NP.UniqueUnits[name] = unit
+		end
 	end
 end
 
@@ -481,7 +484,7 @@ function NP:StyleFilterConditionCheck(frame, filter, trigger)
 
 	-- Instance Type
 	if trigger.instanceType and (trigger.instanceType.none or trigger.instanceType.party or trigger.instanceType.raid or trigger.instanceType.arena or trigger.instanceType.pvp) then
-		local _, instanceType, difficultyID, _, _, dynamicDifficulty, isDynamic = GetInstanceInfo()
+		local _, instanceType, difficultyID = GetInstanceInfo()
 		if trigger.instanceType[instanceType] then
 			passed = true
 
@@ -489,7 +492,7 @@ function NP:StyleFilterConditionCheck(frame, filter, trigger)
 			if instanceType == "raid" or instanceType == "party" then
 				local D = trigger.instanceDifficulty and trigger.instanceDifficulty[(instanceType == "party" and "dungeon") or instanceType]
 				if D then
-					local difficulty = (isDynamic and ((dynamicDifficulty == 1 and "heroic") or "normal")) or NP.TriggerConditions.difficulties[instanceType][difficultyID]
+					local difficulty = NP.TriggerConditions.difficulties[instanceType][difficultyID]
 					for _, value in pairs(D) do
 						if value and not D[difficulty] then return end
 					end
