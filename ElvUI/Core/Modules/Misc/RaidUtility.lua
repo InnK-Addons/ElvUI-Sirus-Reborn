@@ -54,6 +54,7 @@ local groupMenuList = {
 	{ text = _G.DUNGEON_DIFFICULTY, isTitle = true, notCheckable = true },
 	{ text = _G.DUNGEON_DIFFICULTY1, checked = function() return GetDungeonDifficulty() == 1 end, func = function() SetDungeonDifficulty(1) end },
 	{ text = _G.DUNGEON_DIFFICULTY2, checked = function() return GetDungeonDifficulty() == 2 end, func = function() SetDungeonDifficulty(2) end },
+	{ text = _G.DUNGEON_DIFFICULTY4, checked = function() return GetDungeonDifficulty() == _G.DIFFICULTY_DUNGEON_MYTHIC end, func = function() SetDungeonDifficulty(_G.DIFFICULTY_DUNGEON_MYTHIC) end },
 	{ text = '', isTitle = true, notCheckable = true },
 	{ text = _G.RESET_INSTANCES, notCheckable = true, func = function() ResetInstances() end},
 }

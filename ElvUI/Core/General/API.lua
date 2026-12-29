@@ -508,16 +508,22 @@ function E:CheckRole()
 end
 
 function E:GetDifficultyText(isRaid)
-	local dungID = GetDungeonDifficultyID()
-	local raidID = GetRaidDifficultyID() - 2
+	local playerDiff, sizeText
+	if isRaid then
+		local id = GetRaidDifficultyID() - 2
+		playerDiff, sizeText = _G['PLAYER_DIFFICULTY'..(id > 2 and 2 or 1)], _G['RAID_DIFFICULTY'..id]
+	else
+		local id = GetDungeonDifficultyID()
+		if id == _G.DIFFICULTY_DUNGEON_MYTHIC then
+			playerDiff, sizeText = _G.PLAYER_DIFFICULTY5, _G.DUNGEON_DIFFICULTY4
+		else
+			playerDiff, sizeText = _G['PLAYER_DIFFICULTY'..id], _G['DUNGEON_DIFFICULTY'..id]
+		end
+	end
 
-    local id = isRaid and raidID or dungID
-	local diffID = isRaid and (id > 2 and 2 or 1) or id
-    local playerDiff = _G['PLAYER_DIFFICULTY'..diffID]
-    local diffSize = gsub(_G[(isRaid and 'RAID_DIFFICULTY' or 'DUNGEON_DIFFICULTY')..id], '%D+', '')
-    local difficulty = format('%s %s', playerDiff, diffSize)
+	if not playerDiff or not sizeText then return '' end
 
-    return difficulty
+	return format('%s %s', playerDiff, (gsub(sizeText, '%D+', '')))
 end
 
 function E:IsDispellableByMe(debuffType)
