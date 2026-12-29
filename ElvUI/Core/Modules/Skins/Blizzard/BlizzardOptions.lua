@@ -131,10 +131,7 @@ S:AddCallback("Skin_BlizzardOptions", function()
 
 	ChatConfigCombatSettingsFilters:SetTemplate("Transparent")
 
-	ChatConfigCombatSettingsFiltersScrollFrame:StripTextures()
-
-	S:HandleSirusScrollBar(ChatConfigCombatSettingsFiltersScrollFrameScrollBar)
-	ChatConfigCombatSettingsFiltersScrollFrameScrollBarBorder:Kill()
+	S:HandleSirusScrollBar(ChatConfigCombatSettingsFilters.ScrollBar)
 
 	S:HandleButton(ChatConfigCombatSettingsFiltersDeleteButton)
 	S:HandleButton(ChatConfigCombatSettingsFiltersAddFilterButton)
