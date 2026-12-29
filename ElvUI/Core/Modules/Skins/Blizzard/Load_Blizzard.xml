@@ -21,6 +21,7 @@
 	<Script file="DressingRoom.lua"/>
 	<Script file="DummyControl.lua"/>
 	<Script file="EditMode.lua"/>
+	<Script file="ClickBinding.lua"/>
 	<Script file="ItemUpgrade.lua"/>
 	<Script file="Reforging.lua"/>
 	<Script file="EncounterJournal.lua"/>
