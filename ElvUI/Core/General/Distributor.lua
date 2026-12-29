@@ -243,7 +243,7 @@ function D:Distribute(target, otherServer, dataKey)
 end
 
 function D:CHAT_MSG_ADDON(_, prefix, message, _, sender)
-	local download = ACECOMMPREFIXES[prefix] and Downloads[sender]
+	local download = ACECOMMPREFIXES[prefix] and Downloads[Ambiguate(sender, 'none')]
 	if not download then return end
 
 	local cur, max = strlen(message), download.length
@@ -681,6 +681,7 @@ end
 function D:SetImportedProfile(dataType, dataKey, dataProfile, force)
 	if dataType == 'profile' then
 		local profileData = E:FilterTableFromBlacklist(dataProfile, D.blacklistedKeys.profile) --Remove unwanted options from import
+		E:ConvertLegacyProfile(profileData)
 		if not ElvDB.profiles[dataKey] or force then
 			if force and E.data.keys.profile == dataKey then
 				--Overwriting an active profile doesn't update when calling SetProfile
