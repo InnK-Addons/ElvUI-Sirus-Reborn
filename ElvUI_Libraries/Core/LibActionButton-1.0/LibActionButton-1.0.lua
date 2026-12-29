@@ -451,6 +451,11 @@ end
 function WrapOnClick(button)
 	-- Wrap OnClick, to catch changes to actions that are applied with a click on the button.
 	button.header:WrapScript(button, "OnClick", [[
+		local useOnKeyDown = down and true or false
+		if self:GetAttribute("useOnKeyDown") ~= useOnKeyDown then
+			self:SetAttribute("useOnKeyDown", useOnKeyDown)
+		end
+
 		if self:GetAttribute("type") == "action" then
 			local type, action = GetActionInfo(self:GetAttribute("action"))
 			return nil, format("%s|%s", tostring(type), tostring(action))

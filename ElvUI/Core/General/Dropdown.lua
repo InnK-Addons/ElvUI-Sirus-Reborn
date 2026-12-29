@@ -30,6 +30,7 @@ local function CreateSecureMenuButton(name, actionType)
     button:Hide()
 
     button:SetAttribute('type', actionType)
+    button:SetAttribute('useOnKeyDown', false)
     button:SetScript('PostClick', ClosePopup)
 
     secureButtons[#secureButtons + 1] = button
