@@ -925,10 +925,10 @@ function D:InitializeExternal()
 		D:RegisterEvent('SKILL_LINES_CHANGED')
 		D:RegisterEvent('SPELLS_CHANGED')
 		D:RegisterEvent('LEARNED_SPELL_IN_TAB')
+		eventFrame:RegisterEvent('BAG_UPDATE_DELAYED')
+		eventFrame:RegisterEvent('GET_ITEM_INFO_RECEIVED')
 
 		if eventFrame.RegisterCustomEvent then
-			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'BAG_UPDATE_DELAYED')
-			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'GET_ITEM_INFO_RECEIVED')
 			pcall(eventFrame.RegisterCustomEvent, eventFrame, 'UPDATE_EXTRA_ACTIONBAR_EX')
 		end
 
