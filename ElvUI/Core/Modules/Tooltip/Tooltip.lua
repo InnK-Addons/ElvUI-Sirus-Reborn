@@ -566,7 +566,7 @@ function TT:ShoppingTooltip_OnTooltipCleared()
 	self.ItemInfoShown = nil
 end
 
-local heirloomClassTokens = { 'WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST', 'DEATHKNIGHT', 'SHAMAN', 'MAGE', 'WARLOCK', false, 'DRUID' }
+local heirloomClassTokens = { 'WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST', 'DEATHKNIGHT', 'SHAMAN', 'MAGE', 'WARLOCK', 'MONK', 'DRUID' }
 local heirloomTokenPrefix = _G.COLLECTION_HEIRLOOM_HYPERLINK_FORMAT and strmatch(_G.COLLECTION_HEIRLOOM_HYPERLINK_FORMAT, '%[(.-)%%s%]')
 local heirloomClasses -- [heirloom name] = { [class token] = true }
 
