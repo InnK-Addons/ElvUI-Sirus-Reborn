@@ -837,6 +837,15 @@ function DT:CurrencyInfo(id)
 	local currencyID = (id == honorID and _G.HONOR_CURRENCY) or (id == arenaID and _G.CONQUEST_CURRENCY) or tonumber(id)
 	if not currencyID then return end
 	local name, quantity, icon, _, _, maxQuantity = GetCurrencyInfo(currencyID)
+	local custom = not name and E.global.datatexts.customCurrencies[id]
+	if custom then
+		for listID, listName in next, DT.CurrencyList do
+			if listName == custom.name and tonumber(listID) then
+				name, quantity, icon, _, _, maxQuantity = GetCurrencyInfo(tonumber(listID))
+				break
+			end
+		end
+	end
 	info.name, info.iconFileID = name, icon
 
 	local honorCur, honorMax = GetHonorCurrency()
@@ -846,7 +855,7 @@ function DT:CurrencyInfo(id)
 	info.maxQuantity = (id == honorID and honorMax) or (id == arenaID and arenaMax) or ((maxQuantity and maxQuantity > 0) and maxQuantity) or nil
 	info.iconFileID = (id == honorID and honorTex..E.myfaction) or (id == arenaID and arenaTex) or info.iconFileID
 
-	local texString = strmatch(info.iconFileID or '', E.myfaction) ~= nil and gsub(iconString, '4:60:4:60', '4:38:2:36') or iconString
+	local texString = strmatch(info.iconFileID or '', 'UI%-PVP%-') and gsub(iconString, '4:60:4:60', '4:38:2:36') or iconString
 	return info, info.name, format(texString, info.iconFileID or [[Interface\Icons\Spell_Nature_Bloodlust]])
 end
 

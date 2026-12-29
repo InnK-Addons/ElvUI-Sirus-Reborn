@@ -196,8 +196,7 @@ local function OnEnter()
 		end
 
 		if info.quantity then
-			local texString = match(info.iconFileID or '', E.myfaction) ~= nil and gsub(iconString, '4:60:4:60', '4:38:2:36') or iconString
-			DT.tooltip:AddDoubleLine(format('%s %s', format(texString, info.iconFileID), name), BreakUpLargeNumbers(info.quantity), 1, 1, 1, 1, 1, 1)
+			DT.tooltip:AddDoubleLine(format('%s %s', format(iconString, info.iconFileID), name), BreakUpLargeNumbers(info.quantity), 1, 1, 1, 1, 1, 1)
 		end
 
 		index = index + 1

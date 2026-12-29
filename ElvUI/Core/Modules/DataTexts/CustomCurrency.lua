@@ -24,12 +24,6 @@ local function OnEvent(self)
 		self.text:SetFormattedText(displayString or '%d', info.quantity)
 		self.icon:SetShown(currency.showIcon)
 		self.icon:SetTexture(info.iconFileID)
-
-		if currency.name == _G.HONOR_POINTS then
-			self.icon:SetTexCoord(0.06325, 0.59375, 0.03125, 0.57375)
-		elseif currency.name == _G.ARENA_POINTS then
-			self.icon:SetTexCoord(0.06325, 1, 0.03125, 1)
-		end
 	end
 end
 

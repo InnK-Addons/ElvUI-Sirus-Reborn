@@ -18,26 +18,10 @@ local displayString = ''
 local bonus, maxBonus = 0, 0
 
 local function OnEvent(self)
-	local melee = GetCombatRating(CR_CRIT_TAKEN_MELEE)
-	local ranged = GetCombatRating(CR_CRIT_TAKEN_RANGED)
-	local spell = GetCombatRating(CR_CRIT_TAKEN_SPELL)
+	bonus = GetCombatRatingBonus(CR_CRIT_TAKEN_MELEE)
+	maxBonus = GetMaxCombatRatingBonus(CR_CRIT_TAKEN_MELEE)
 
-	local resilience = min(melee, ranged)
-	resilience = min(resilience, spell)
-
-	local lowestRating
-	if ( melee == resilience ) then
-		lowestRating = CR_CRIT_TAKEN_MELEE
-	elseif ( ranged == resilience ) then
-		lowestRating = CR_CRIT_TAKEN_RANGED
-	else
-		lowestRating = CR_CRIT_TAKEN_SPELL
-	end
-
-	bonus = GetCombatRatingBonus(lowestRating)
-	maxBonus = GetMaxCombatRatingBonus(lowestRating)
-
-	self.text:SetFormattedText(displayString, resilience)
+	self.text:SetFormattedText(displayString, GetCombatRating(CR_CRIT_TAKEN_MELEE))
 end
 
 local function OnEnter()

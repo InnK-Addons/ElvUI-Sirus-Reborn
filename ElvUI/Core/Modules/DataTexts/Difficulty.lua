@@ -19,6 +19,7 @@ local RightClickMenu = {
     { text = _G.DUNGEON_DIFFICULTY, isTitle = true, notCheckable = true },
     { text = _G.DUNGEON_DIFFICULTY1, checked = function() return GetDungeonDifficulty() == 1 end, func = function() SetDungeonDifficulty(1) end },
     { text = _G.DUNGEON_DIFFICULTY2, checked = function() return GetDungeonDifficulty() == 2 end, func = function() SetDungeonDifficulty(2) end },
+    { text = _G.DUNGEON_DIFFICULTY4, checked = function() return GetDungeonDifficulty() == _G.DIFFICULTY_DUNGEON_MYTHIC end, func = function() SetDungeonDifficulty(_G.DIFFICULTY_DUNGEON_MYTHIC) end },
     { text = '', isTitle = true, notCheckable = true },
     { text = _G.RAID_DIFFICULTY, isTitle = true, notCheckable = true},
     { text = _G.RAID_DIFFICULTY1, checked = function() return GetRaidDifficulty() == 3 end, func = function() SetRaidDifficulty(3) end },
@@ -35,7 +36,7 @@ local function OnEvent(self)
     if instanceType == 'none' then
         self.text:SetFormattedText('%s %s %s %s', dungTex, E:GetDifficultyText(), raidTex, E:GetDifficultyText(true))
     else
-        self.text:SetFormattedText('%s: %s %s %s', GetZoneText(), maxPlayers, _G.PLAYER, difficultyID > 1 and heroicTex or '')
+        self.text:SetFormattedText('%s: %s %s %s', GetZoneText(), maxPlayers, _G.PLAYER, ((instanceType == 'party' and difficultyID > 1) or difficultyID == 5 or difficultyID == 6) and heroicTex or '')
     end
 end
 

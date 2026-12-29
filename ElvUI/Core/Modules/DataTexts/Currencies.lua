@@ -2,7 +2,7 @@ local E, L, V, P, G = unpack(ElvUI)
 local DT = E:GetModule('DataTexts')
 
 local _G = _G
-local format, gsub, match, tonumber, wipe = format, string.gsub, string.match, tonumber, wipe
+local format, tonumber, wipe = format, tonumber, wipe
 local pairs, unpack, tostring = pairs, unpack, tostring
 
 local BreakUpLargeNumbers = BreakUpLargeNumbers
@@ -52,8 +52,7 @@ local function OnEvent(self)
 		for i = 1, 3 do
 			local info = DT:BackpackCurrencyInfo(i)
 			if info and info.name and info.quantity and info.iconFileID then
-				local texString = match(info.iconFileID or '', E.myfaction) ~= nil and gsub(iconString, '4:60:4:60', '4:38:2:36') or iconString
-				displayString = (displayString and displayString..' ' or '')..format('%s %s', format(texString, info.iconFileID), E:ShortValue(info.quantity))
+				displayString = (displayString and displayString..' ' or '')..format('%s %s', format(iconString, info.iconFileID), E:ShortValue(info.quantity))
 			end
 		end
 
@@ -65,7 +64,10 @@ local function OnEvent(self)
 		if not id then return end
 
 		local info, name, icon = DT:CurrencyInfo(id)
-		if not name then return end
+		if not name then
+			self.text:SetText(goldText)
+			return
+		end
 
 		local style = db.displayStyle
 		if style == 'ICON' then
