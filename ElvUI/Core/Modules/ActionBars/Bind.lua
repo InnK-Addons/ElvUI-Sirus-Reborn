@@ -23,7 +23,6 @@ local LoadBindings, SaveBindings = LoadBindings, SaveBindings
 
 local CHARACTER_SPECIFIC_KEYBINDING_TOOLTIP = CHARACTER_SPECIFIC_KEYBINDING_TOOLTIP
 local CHARACTER_SPECIFIC_KEYBINDINGS = CHARACTER_SPECIFIC_KEYBINDINGS
-local MAX_ACCOUNT_MACROS = MAX_ACCOUNT_MACROS
 
 local bind = CreateFrame('Frame', 'ElvUI_KeyBinder', E.UIParent)
 AB.KeyBinder = bind
@@ -159,7 +158,7 @@ function AB:BindUpdate(button, spellmacro)
 		button.id = button.selectionIndex or button:GetID()
 
 		if _G.MacroFrame.selectedTab == 2 then
-			button.id = button.id + MAX_ACCOUNT_MACROS
+			button.id = button.id + _G.MAX_ACCOUNT_MACROS
 		end
 
 		bind.name = GetMacroInfo(button.id)
