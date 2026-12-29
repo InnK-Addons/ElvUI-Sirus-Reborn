@@ -266,7 +266,7 @@ function M:AutoInvite(_, leaderName)
 		_G.ShowFriends()
 
 		for i = 1, numFriends do
-			if GetFriendInfo(i) == leaderName then
+			if GetFriendInfo(i) == E:StripMyRealm(leaderName) then
 				AcceptGroup()
 				StaticPopup_Hide('PARTY_INVITE')
 				return
@@ -279,7 +279,7 @@ function M:AutoInvite(_, leaderName)
 	_G.GuildRoster()
 
 	for i = 1, GetNumGuildMembers() do
-		if GetGuildRosterInfo(i) == leaderName then
+		if E:StripMyRealm(GetGuildRosterInfo(i) or '') == E:StripMyRealm(leaderName) then
 			AcceptGroup()
 			StaticPopup_Hide('PARTY_INVITE')
 			return

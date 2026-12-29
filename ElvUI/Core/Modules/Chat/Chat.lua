@@ -1470,6 +1470,8 @@ end
 --Modified copy from FrameXML ChatFrame.lua to add CUSTOM_CLASS_COLORS (args were changed)
 function CH:GetColoredName(event, _, arg2, _, _, _, _, _, arg8, _, _, _, arg12)
 	if not arg2 then return end -- guild deaths is called here with no arg2
+	arg2 = Ambiguate(arg2, 'none')
+
 	local chatType = strsub(event, 10)
 
 	local subType = strsub(chatType, 1, 7)
@@ -1892,6 +1894,8 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, nil, nil, nil, nil, nil, isHistory, historyTime)
 		elseif strsub(chatType,1,18) == 'GUILD_ACHIEVEMENT' then
 			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, nil, nil, nil, nil, nil, isHistory, historyTime)
+		elseif chatType == 'PING' then
+			frame:AddMessage(format(_G.CHAT_PING_GET, arg2)..arg1, info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif chatType == 'IGNORED' then
 			frame:AddMessage(format(_G.CHAT_IGNORED, arg2), info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif chatType == 'FILTERED' then
@@ -1935,7 +1939,7 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 			-- beep boops
 			local historyType = notChatHistory and not CH.SoundTimer and not strfind(event, '_INFORM') and historyTypes[event]
 			local alertType = (historyType ~= 'CHANNEL' and CH.db.channelAlerts[historyType]) or (historyType == 'CHANNEL' and CH.db.channelAlerts.CHANNEL[arg9])
-			if alertType and alertType ~= 'None' and arg2 ~= PLAYER_NAME and arg2 ~= E.myname and (not CH.db.noAlertInCombat or not InCombatLockdown()) then
+			if alertType and alertType ~= 'None' and E:StripMyRealm(arg2) ~= E.myname and (not CH.db.noAlertInCombat or not InCombatLockdown()) then
 				CH:PlayThrottledSound(alertType)
 			end
 
@@ -2137,7 +2141,7 @@ function CH:ChatThrottleHandler(arg1, arg2, when)
 end
 
 function CH:ChatThrottleBlockFlag(author, message, when)
-	local msg = (author ~= PLAYER_NAME and author ~= E.myname) and (CH.db.throttleInterval ~= 0) and PrepareMessage(author, message)
+	local msg = E:StripMyRealm(author) ~= E.myname and (CH.db.throttleInterval ~= 0) and PrepareMessage(author, message)
 	local object = msg and throttle[msg]
 
 	return object and object.time and object.count and object.count > 1 and (difftime(when, object.time) <= CH.db.throttleInterval), object
@@ -2179,7 +2183,7 @@ end
 local protectLinks = {}
 function CH:CheckKeyword(message, author)
 	local letInCombat = not CH.db.noAlertInCombat or not InCombatLockdown()
-	local letSound = not CH.SoundTimer and (CH.db.keywordSound ~= 'None' and author ~= PLAYER_NAME and author ~= E.myname) and letInCombat
+	local letSound = not CH.SoundTimer and (CH.db.keywordSound ~= 'None' and E:StripMyRealm(author) ~= E.myname) and letInCombat
 
 	for hyperLink in gmatch(message, '|c%x-|H.-|h.-|h|r') do
 		protectLinks[hyperLink] = gsub(hyperLink,'%s','|s')

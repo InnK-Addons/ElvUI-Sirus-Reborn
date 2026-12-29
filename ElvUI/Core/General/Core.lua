@@ -205,9 +205,8 @@ do
 		return gsub(realm, a2, a1)
 	end
 
-	local a3 = format('%%-%s', E:ShortenRealm(E.myrealm))
 	function E:StripMyRealm(name)
-		return gsub(name, a3, a1)
+		return Ambiguate(name, 'none')
 	end
 end
 
@@ -888,10 +887,8 @@ do
 		SendMessageWaiting = nil
 	end
 
-	local PLAYER_NAME = E.myname
-	local PLAYER_NAME_REALM = format('%s-%s', E.myname, E:ShortenRealm(E.myrealm))
 	local function VersionCheckRecieved(_, message, _, sender)
-		if not sender or sender == PLAYER_NAME or sender == PLAYER_NAME_REALM then return end
+		if not sender or E:StripMyRealm(sender) == E.myname then return end
 
 		local ver, msg, inCombat = E.version, tonumber(message), InCombatLockdown()
 
