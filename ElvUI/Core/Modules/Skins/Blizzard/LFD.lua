@@ -501,15 +501,7 @@ local function LoadSkin()
 		LadderFrame:HookScript("OnShow", SkinLadderCardButtons)
 	end
 
-	local c = .035
-	local tc = {
-		{ .253906 + c, 0.503906 - c, 0.507813 + c, 0.757813 - c },
-		{ c,           0.25 - c,     c,            0.25 - c },
-		{ c,           0.250000 - c, 0.253906 + c, 0.503906 - c },
-		{ .507813 + c, 0.757813 - c, c,            0.25 - c },
-	}
-
-	local function SkinCategoryButton(b, i)
+	local function SkinCategoryButton(b)
 		if not b or b.isSkinned then return end
 		if b.Ring then b.Ring:SetAlpha(0) end
 		if b.Background then HandleCategorySelected(b.Background) end
@@ -519,11 +511,8 @@ local function LoadSkin()
 		b.Icon:ClearAllPoints()
 		b.Icon:Point("LEFT", 10, 0)
 
-		local iconAtlas = b.Icon._atlasName or b:GetAttribute("iconAtlas")
-		if iconAtlas then
-			b.Icon:SetAtlas(iconAtlas)
-		elseif tc[i] then
-			b.Icon:SetTexCoord(unpack(tc[i]))
+		if b.iconAtlas then
+			b.Icon:SetAtlas(b.iconAtlas)
 		end
 
 		if b.Name then b.Name:FontTemplate(nil, 16) end
@@ -610,9 +599,6 @@ local function LoadSkin()
 				end
 				if frame.Container.RightContainer.TopContainer then
 					frame.Container.RightContainer.TopContainer:StripTextures()
-					if frame.Container.RightContainer.TopContainer.RegionMask and frame.Container.RightContainer.TopContainer.RegionMask.TextureMask then
-						frame.Container.RightContainer.TopContainer.RegionMask.TextureMask:StripTextures()
-					end
 					if frame.Container.RightContainer.TopContainer.SearchBox then
 						S:HandleEditBox(frame.Container.RightContainer.TopContainer.SearchBox)
 					end
@@ -627,8 +613,8 @@ local function LoadSkin()
 							S:HandleButton(frame.Container.RightContainer.TopContainer.SearchFrame.SearchButton)
 						end
 					end
-					if frame.Container.RightContainer.TopContainer.FilterDropDown then
-						S:HandleDropDownBox(frame.Container.RightContainer.TopContainer.FilterDropDown)
+					if frame.Container.RightContainer.TopContainer.SourceFilterDropDown then
+						S:HandleDropDownBox(frame.Container.RightContainer.TopContainer.SourceFilterDropDown, 110)
 					end
 					if frame.Container.RightContainer.TopContainer.TitleFrame then
 						frame.Container.RightContainer.TopContainer.TitleFrame:StripTextures()
@@ -642,14 +628,14 @@ local function LoadSkin()
 
 		if frame.categoryButtons then
 			for i = 1, #frame.categoryButtons do
-				SkinCategoryButton(frame.categoryButtons[i], i)
+				SkinCategoryButton(frame.categoryButtons[i])
 			end
 		end
 
 		local frameName = frame:GetName()
 		if frameName then
 			for i = 1, 4 do
-				SkinCategoryButton(_G[frameName.."ContainerCategoryButton"..i], i)
+				SkinCategoryButton(_G[frameName.."ContainerCategoryButton"..i])
 			end
 		end
 
