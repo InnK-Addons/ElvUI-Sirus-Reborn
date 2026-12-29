@@ -109,6 +109,10 @@ function E:UpdateBlizzardFonts()
 	if db.replaceNameplateFont then
 		local PLATEFONT = LSM:Fetch('font', db.nameplateFont)
 		_G.NAMEPLATE_FONT = PLATEFONT
+
+		for _, object in next, { _G.SystemFont_NamePlate, _G.SystemFont_NamePlate_Outlined, _G.SystemFont_NamePlateCastBar } do
+			E:SetFont(object, PLATEFONT, db.nameplateFontSize, db.nameplateFontOutline)
+		end
 	end
 
 	-- advanced fonts
