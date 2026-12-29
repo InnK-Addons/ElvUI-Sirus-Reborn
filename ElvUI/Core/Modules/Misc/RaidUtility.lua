@@ -711,7 +711,9 @@ end
 function RU:SendMessageCount(message)
 	message = type(message) == 'number' and tostring(message) or L[message]
 
-	if IsInRaid() then
+	if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+		SendChatMessage(message, 'INSTANCE_CHAT')
+	elseif IsInRaid() then
 		SendChatMessage(message, 'RAID_WARNING')
 	elseif RU:InGroup() then
 		SendChatMessage(message, 'PARTY')

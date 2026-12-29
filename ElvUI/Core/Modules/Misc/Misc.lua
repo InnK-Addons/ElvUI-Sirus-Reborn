@@ -98,16 +98,17 @@ do
 			inRaid = false --IsInRaid() returns true for arenas and they should not be considered a raid
 		end
 
+		local instanceChat = IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and 'INSTANCE_CHAT'
 		local name = destName or UNKNOWN
 		local msg = format(INTERRUPT_MSG, name, spellID, spellName)
 
 		local channel = E.db.general.interruptAnnounce
 		if channel == 'PARTY' then
-			SendChatMessage(msg, 'PARTY')
+			SendChatMessage(msg, instanceChat or 'PARTY')
 		elseif channel == 'RAID' then
-			SendChatMessage(msg, inRaid and 'RAID' or 'PARTY')
+			SendChatMessage(msg, instanceChat or (inRaid and 'RAID' or 'PARTY'))
 		elseif channel == 'RAID_ONLY' and inRaid then
-			SendChatMessage(msg, 'RAID')
+			SendChatMessage(msg, instanceChat or 'RAID')
 		elseif channel == 'SAY' and instanceType ~= 'none' then
 			SendChatMessage(msg, 'SAY')
 		elseif channel == 'YELL' and instanceType ~= 'none' then
