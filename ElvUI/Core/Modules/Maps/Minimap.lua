@@ -41,7 +41,7 @@ local menuList = {
 	{ text = _G.CHARACTER_BUTTON, microOffset = 'CharacterMicroButton', func = function() _G.ToggleCharacter('PaperDollFrame') end },
 	{ text = _G.SPELLBOOK_ABILITIES_BUTTON, microOffset = 'SpellbookMicroButton', func = function() ToggleFrame(_G.SpellBookFrame) end },
 	{ text = _G.TIMEMANAGER_TITLE, func = _G.ToggleTimeManager, icon = [[Interface\ICONS\INV_Misc_PocketWatch_01]], cropIcon = 2 },
-	{ text = _G.CHAT_CHANNELS, func = function() _G.ToggleFriendsFrame(3) end, icon = [[Interface\ICONS\UI_Chat]], cropIcon = 1 },
+	{ text = _G.CHAT_CHANNELS, func = function() _G.ToggleFriendsFrame(3) end, icon = [[Interface\ChatFrame\UI-ChatIcon-Chat-Up]], cropIcon = 1 },
 	{ text = _G.SOCIAL_BUTTON, func = function() _G.ToggleFriendsFrame(1) end, icon = [[Interface\FriendsFrame\PlusManz-PlusManz]], cropIcon = 10 },
 	{ text = _G.TALENTS_BUTTON, microOffset = 'TalentMicroButton', func = _G.ToggleTalentFrame },
 	{ text = _G.GUILD, microOffset = 'SocialsMicroButton', func = _G.ToggleGuildFrame },
@@ -58,7 +58,7 @@ if E.mylevel >= _G.SHOW_PVP_LEVEL then
 end
 
 if _G.GetNumCompanions('MOUNT') > 0 or _G.GetNumCompanions('CRITTER') > 0 then
-	tinsert(menuList, { text = _G.MOUNTS..' & '.._G.COMPANIONS, func = function() _G.ToggleCharacter('PetPaperDollFrame') end, icon = [[Interface\ICONS\ability_mount_ridinghorse]], cropIcon = 2 })
+	tinsert(menuList, { text = _G.MOUNTS..' & '.._G.COMPANIONS, func = function() _G.ToggleCollectionsJournal(_G.COLLECTIONS_JOURNAL_TAB_INDEX_MOUNTS) end, icon = [[Interface\ICONS\ability_mount_ridinghorse]], cropIcon = 2 })
 end
 
 sort(menuList, function(a, b) if a and b and a.text and b.text then return a.text < b.text end end)
