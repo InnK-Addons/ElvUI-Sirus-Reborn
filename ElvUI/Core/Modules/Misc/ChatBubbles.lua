@@ -186,17 +186,8 @@ function M:SkinBubble(frame)
     frame.isSkinnedElvUI = true
 end
 
-local function IsChatBubbleRegion(...)
-    for i = 1, select('#', ...) do
-        local region = select(i, ...)
-        if region.GetTexture and region:GetTexture() == [[Interface\Tooltips\ChatBubble-Background]] then
-            return true
-        end
-    end
-end
-
 function M:IsChatBubble(frame)
-    return IsChatBubbleRegion(frame:GetRegions())
+    return frame.String and frame.Tail and frame.layoutType == 'ChatBubble'
 end
 
 local function ChatBubble_OnEvent(self, event, msg, sender, _, _, _, _, _, _, _, _, _, guid)
