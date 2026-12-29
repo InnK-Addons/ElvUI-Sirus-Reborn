@@ -348,5 +348,21 @@ local function LoadGuildControlSkin()
 	S:HandleSirusScrollBar(GuildControlUIRankBankFrameInsetScrollFrameScrollBar)
 end
 
+local function LoadGuildInviteSkin()
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.guild then return end
+
+	local frame = _G.GuildInviteFrame
+	for _, region in next, { frame:GetRegions() } do
+		if region:IsObjectType("Texture") and not strfind(region:GetName() or "", "Tabard") then
+			region:SetAlpha(0)
+		end
+	end
+	frame:SetTemplate("Transparent")
+
+	S:HandleButton(_G.GuildInviteFrameJoinButton)
+	S:HandleButton(_G.GuildInviteFrameDeclineButton)
+end
+
+S:AddCallback("Skin_GuildInvite", LoadGuildInviteSkin)
 S:AddCallbackForAddon("Blizzard_GuildUI", "Skin_Guild", LoadSkin)
 S:AddCallbackForAddon("Blizzard_GuildControlUI", "Skin_GuildControl", LoadGuildControlSkin)
