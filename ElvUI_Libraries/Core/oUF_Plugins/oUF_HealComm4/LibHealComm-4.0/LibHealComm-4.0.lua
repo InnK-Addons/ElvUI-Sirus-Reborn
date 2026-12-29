@@ -1,5 +1,7 @@
+-- LibHealComm-4.0 by Shadowed (Shadowed103), All Rights Reserved
+-- https://www.curseforge.com/wow/addons/libhealcomm-4-0
 local major = "LibHealComm-4.0"
-local minor = 10069
+local minor = 10070
 assert(LibStub, string.format("%s requires LibStub.", major))
 
 local HealComm = LibStub:NewLibrary(major, minor)
@@ -18,8 +20,8 @@ local byte, char, format, gsub, len, match, split = string.byte, string.char, st
 local tconcat, tinsert, tremove, twipe = table.concat, table.insert, table.remove, table.wipe
 
 local GetGlyphSocketInfo = GetGlyphSocketInfo
-local GetInventoryItemLink = GetInventoryItemLink
-local GetNumGlyphSockets = GetNumGlyphSockets
+local GetInventoryItemID = GetInventoryItemID
+local NUM_GLYPH_SLOTS = NUM_GLYPH_SLOTS
 local IsInRaid = IsInRaid
 local GetNumSubgroupMembers = GetNumSubgroupMembers
 local GetNumSpellTabs = GetNumSpellTabs
@@ -55,7 +57,6 @@ local UnitPlayerControlled = UnitPlayerControlled
 
 local BOOKTYPE_SPELL = BOOKTYPE_SPELL
 local MAX_PARTY_MEMBERS = MAX_PARTY_MEMBERS
-local MAX_PLAYER_LEVEL = MAX_PLAYER_LEVEL
 local MAX_RAID_MEMBERS = MAX_RAID_MEMBERS
 
 -- API CONSTANTS
@@ -72,9 +73,9 @@ local OVERTIME_HEALS = bor(HOT_HEALS, CHANNEL_HEALS)
 HealComm.ALL_HEALS, HealComm.CHANNEL_HEALS, HealComm.DIRECT_HEALS, HealComm.HOT_HEALS, HealComm.CASTED_HEALS, HealComm.ABSORB_SHIELDS, HealComm.ALL_DATA, HealComm.BOMB_HEALS = ALL_HEALS, CHANNEL_HEALS, DIRECT_HEALS, HOT_HEALS, CASTED_HEALS, ABSORB_SHIELDS, ALL_DATA, BOMB_HEALS
 
 local COMM_PREFIX = "LHC40"
+local commEnabled = IsAddonMessagePrefixRegistered(COMM_PREFIX) or RegisterAddonMessagePrefix(COMM_PREFIX)
 local playerGUID, playerName, playerLevel
 local playerHealModifier = 1
-local IS_BUILD30300 = tonumber((select(4, GetBuildInfo()))) >= 30300
 
 HealComm.callbacks = HealComm.callbacks or LibStub:GetLibrary("CallbackHandler-1.0"):New(HealComm)
 HealComm.spellData = HealComm.spellData or {}
@@ -166,17 +167,6 @@ if( not HealComm.tableCache ) then
 	end
 end
 
--- Validation for passed arguments
-if( not HealComm.tooltip ) then
-	local tooltip = CreateFrame("GameTooltip")
-	tooltip:SetOwner(UIParent, "ANCHOR_NONE")
-	tooltip.TextLeft1 = tooltip:CreateFontString()
-	tooltip.TextRight1 = tooltip:CreateFontString()
-	tooltip:AddFontStrings(tooltip.TextLeft1, tooltip.TextRight1)
-
-	HealComm.tooltip = tooltip
-end
-
 -- So I don't have to keep matching the same numbers every time or create a local copy of every rank -> # map for locals
 if( not HealComm.rankNumbers ) then
 	HealComm.rankNumbers = setmetatable({}, {
@@ -191,60 +181,55 @@ if( not HealComm.rankNumbers ) then
 	})
 end
 
--- Find the spellID by the name/rank combination
--- Need to swap this to a double table metatable something like [spellName][spellRank] so I can reduce the garbage created
-if( not HealComm.spellToID ) then
-	HealComm.spellToID = setmetatable({}, {
-		__index = function(tbl, index)
-			-- Find the spell from the spell book and cache the results!
-			local offset, numSpells = select(3, GetSpellTabInfo(GetNumSpellTabs()))
-			for id=1, (offset + numSpells) do
-				-- Match, yay!
-				local spellName, spellRank = GetSpellBookItemName(id, BOOKTYPE_SPELL)
-				local name = spellName .. (spellRank or "")
-				if( index == name ) then
-					HealComm.tooltip:SetSpell(id, BOOKTYPE_SPELL)
-					local spellID = select(3, HealComm.tooltip:GetSpell())
-					if( spellID ) then
-						rawset(tbl, index, spellID)
-						return spellID
+-- Resolve the book's current ranks without opening or changing a tooltip.
+HealComm.spellToID = setmetatable({}, {
+	__index = function(tbl, index)
+		for tab = 1, GetNumSpellTabs() do
+			local _, _, offset, count, _, offSpecID = GetSpellTabInfo(tab)
+			if offset and count and (not offSpecID or offSpecID == 0) then
+				for slot = offset + 1, offset + count do
+					local name, rank = GetSpellBookItemName(slot, BOOKTYPE_SPELL)
+					if name and index == name .. (rank or "") then
+						local kind, spellID = GetSpellBookItemInfo(slot, BOOKTYPE_SPELL)
+						if kind == "SPELL" and spellID then
+							rawset(tbl, index, spellID)
+							return spellID
+						end
 					end
 				end
 			end
+		end
+	end,
+})
 
-			rawset(tbl, index, false)
-			return false
-		end,
-	})
+function HealComm:SPELLS_CHANGED()
+	twipe(self.spellToID)
 end
 
--- This gets filled out after data has been loaded, this is only for casted heals. Hots just directly pull from the averages as they do not increase in power with level, Cataclysm will change this though.
-if( HealComm.averageHealMT and not HealComm.fixedAverage ) then
-	HealComm.averageHealMT = nil
-end
-
-HealComm.fixedAverage = true
+-- Rebuild the rank lookup when LibStub upgrades an embedded copy.
 HealComm.averageHeal = HealComm.averageHeal or {}
-HealComm.averageHealMT = HealComm.averageHealMT or {
+HealComm.averageHealMT = {
 	__index = function(tbl, index)
 		local rank = HealComm.rankNumbers[index]
 		local spellData = HealComm.spellData[rawget(tbl, "spell")]
 		local spellLevel = spellData.levels[rank]
+		if not spellLevel or not spellData.averages[rank] then return end
 
 		-- No increase, it doesn't scale with levely
-		if( not spellData.increase or UnitLevel("player") <= spellLevel ) then
+		if( not spellData.increase or not spellData.increase[rank] or UnitLevel("player") <= spellLevel ) then
 			rawset(tbl, index, spellData.averages[rank])
 			return spellData.averages[rank]
 		end
 
 		local average = spellData.averages[rank]
-		if( UnitLevel("level") >= MAX_PLAYER_LEVEL ) then
+		local maxLevel = MAX_PLAYER_LEVEL -- the engine reports 90, spell ranks grow until 80
+		if UnitLevel("player") >= maxLevel then
 			average = average + spellData.increase[rank]
 		-- Here's how this works: If a spell increases 1,000 between 70 and 80, the player is level 75 the spell is 70
 		-- it's 1000 / (80 - 70) so 100, the player learned the spell 5 levels ago which means that the spell average increases by 500
 		-- This figures out how much it increases per level and how ahead of the spells level they are to figure out how much to add
 		else
-			average = average + (UnitLevel("player") - spellLevel) * (spellData.increase[rank] / (MAX_PLAYER_LEVEL - spellLevel))
+			average = average + (UnitLevel("player") - spellLevel) * (spellData.increase[rank] / (maxLevel - spellLevel))
 		end
 
 		rawset(tbl, index, average)
@@ -793,16 +778,8 @@ if( playerClass == "DRUID" ) then
 					spellPower = spellPower + 50
 				end
 
-				local duration, ticks
-				if( IS_BUILD30300 ) then
-					duration = 15
-					ticks = 5
-					totalTicks = 5
-				else
-					duration = rank > 14 and 15 or 12
-					ticks = duration / hotData[spellName].interval
-					totalTicks = ticks
-				end
+				local duration, ticks = 15, 5
+				totalTicks = ticks
 
 				spellPower = spellPower * (((duration / 15) * 1.88) * (1 + talentData[EmpoweredRejuv].current))
 				spellPower = spellPower / ticks
@@ -814,7 +791,7 @@ if( playerClass == "DRUID" ) then
 				end
 
 				-- Nature's Splendor, +6 seconds
-				if( talentData[NaturesSplendor].mod >= 1 ) then totalTicks = totalTicks + 1 end
+				if( talentData[NaturesSplendor].current >= 1 ) then totalTicks = totalTicks + 1 end
 
 			-- Regrowth
 			elseif( spellName == Regrowth ) then
@@ -824,7 +801,7 @@ if( playerClass == "DRUID" ) then
 
 				totalTicks = 7
 				-- Nature's Splendor, +6 seconds
-				if( talentData[NaturesSplendor].mod >= 1 ) then totalTicks = totalTicks + 2 end
+				if( talentData[NaturesSplendor].current >= 1 ) then totalTicks = totalTicks + 2 end
 				-- T5 Resto, +6 seconds
 				if( equippedSetCache["T5 Resto"] >= 2 ) then totalTicks = totalTicks + 2 end
 
@@ -857,7 +834,7 @@ if( playerClass == "DRUID" ) then
 				-- Glyph of Lifebloom, +1 second
 				if( glyphCache[54826] ) then totalTicks = totalTicks + 1 end
 				-- Nature's Splendor, +2 seconds
-				if( talentData[NaturesSplendor].mod >= 1 ) then totalTicks = totalTicks + 1 end
+				if( talentData[NaturesSplendor].current >= 1 ) then totalTicks = totalTicks + 1 end
 			-- Wild Growth
 			elseif( spellName == WildGrowth ) then
 				spellPower = spellPower * (hotData[spellName].coeff * (1 + talentData[EmpoweredRejuv].current))
@@ -882,7 +859,7 @@ if( playerClass == "DRUID" ) then
 
 		-- Calcualte direct and channeled heals
 		CalculateHealing = function(guid, spellName, spellRank)
-			local healAmount = averageHeal[spellName][spellRank]
+			local healAmount = averageHeal[spellName][spellRank or ""]
 			local spellPower = GetSpellBonusHealing()
 			local healModifier, spModifier = playerHealModifier, 1
 			local rank = HealComm.rankNumbers[spellRank]
@@ -1061,7 +1038,7 @@ if( playerClass == "PALADIN" ) then
 
 		-- If only every other class was as easy as Paladins
 		CalculateHealing = function(guid, spellName, spellRank)
-			local healAmount = averageHeal[spellName][spellRank]
+			local healAmount = averageHeal[spellName][spellRank or ""]
 			local spellPower = GetSpellBonusHealing()
 			local healModifier, spModifier = playerHealModifier, 1
 			local rank = HealComm.rankNumbers[spellRank]
@@ -1245,7 +1222,7 @@ if( playerClass == "PRIEST" ) then
 
 		-- If only every other class was as easy as Paladins
 		CalculateHealing = function(guid, spellName, spellRank)
-			local healAmount = averageHeal[spellName][spellRank]
+			local healAmount = averageHeal[spellName][spellRank or ""]
 			local rank = HealComm.rankNumbers[spellRank]
 			local spellPower = GetSpellBonusHealing()
 			local healModifier, spModifier = playerHealModifier, 1
@@ -1425,7 +1402,7 @@ if( playerClass == "SHAMAN" ) then
 
 		-- If only every other class was as easy as Paladins
 		CalculateHealing = function(guid, spellName, spellRank)
-			local healAmount = averageHeal[spellName][spellRank]
+			local healAmount = averageHeal[spellName][spellRank or ""]
 			local rank = HealComm.rankNumbers[spellRank]
 			local spellPower = GetSpellBonusHealing()
 			local healModifier, spModifier = playerHealModifier, 1
@@ -1488,7 +1465,7 @@ if( playerClass == "SHAMAN" ) then
 	end
 end
 
-if( select(2, UnitRace("player")) == "Draenei") or true then
+do
 	local GetSpellBonusDamage = GetSpellBonusDamage
 	local UnitAttackPower = UnitAttackPower
 	local UnitRangedAttackPower = UnitRangedAttackPower
@@ -1736,7 +1713,7 @@ local healingModifiers, currentModifiers = HealComm.healingModifiers, HealComm.c
 local distribution
 local CTL = ChatThrottleLib
 local function sendMessage(msg)
-	if( distribution and len(msg) <= 240 ) then
+	if( commEnabled and distribution and len(msg) <= 240 ) then
 		CTL:SendAddonMessage("BULK", COMM_PREFIX, msg, distribution)
 	end
 end
@@ -1745,8 +1722,8 @@ end
 local instanceType
 local function updateDistributionChannel()
 	local lastChannel = distribution
-	if( instanceType == "pvp" or instanceType == "arena" ) then
-		distribution = "BATTLEGROUND"
+	if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+		distribution = "INSTANCE_CHAT"
 	elseif( IsInRaid() ) then
 		distribution = "RAID"
 	elseif( GetNumSubgroupMembers() > 0 ) then
@@ -1882,6 +1859,7 @@ end
 
 -- Monitor glyph changes
 function HealComm:GlyphsUpdated(id)
+	if not id then return end
 	local spellID = glyphCache[id]
 
 	-- Invalidate the old cache value
@@ -1891,7 +1869,7 @@ function HealComm:GlyphsUpdated(id)
 	end
 
 	-- Cache the new one if any
-	local enabled, _, glyphID = GetGlyphSocketInfo(id)
+	local enabled, _, _, glyphID = GetGlyphSocketInfo(id)
 	if( enabled and glyphID ) then
 		glyphCache[glyphID] = true
 		glyphCache[id] = glyphID
@@ -1919,7 +1897,7 @@ function HealComm:PLAYER_TALENT_UPDATE()
 	for tabIndex=1, GetNumTalentTabs() do
 		for i=1, GetNumTalents(tabIndex) do
 			local name, _, _, _, spent = GetTalentInfo(tabIndex, i)
-			if( name and talentData[name] ) then
+			if( name and spent and talentData[name] ) then
 				talentData[name].current = talentData[name].mod * spent
 				talentData[name].spent = spent
 			end
@@ -1927,8 +1905,17 @@ function HealComm:PLAYER_TALENT_UPDATE()
 	end
 end
 
+function HealComm:PLAYER_TALENT_UPDATE_EX()
+	self:PLAYER_TALENT_UPDATE()
+	twipe(glyphCache)
+	for socket = 1, NUM_GLYPH_SLOTS do
+		self:GlyphsUpdated(socket)
+	end
+end
+
 -- Save the currently equipped range weapon
 function HealComm:PLAYER_EQUIPMENT_CHANGED()
+	playerCurrentRelic = GetInventoryItemID("player", INVSLOT_RANGED)
 	-- Caches set bonus info, as you can't reequip set bonus gear in combat no sense in checking it
 	if( not InCombatLockdown() ) then
 		for name, items in pairs(itemSetsData) do
@@ -2062,8 +2049,7 @@ end
 
 local function parseHotHeal(casterGUID, wasUpdated, spellID, tickAmount, totalTicks, tickInterval, ...)
 	local spellName, spellRank = GetSpellInfo(spellID)
-	-- If the user is on 3.3, then anything without a total ticks attached to it is rejected
-	if( ( IS_BUILD30300 and not totalTicks ) or not tickAmount or not spellName or select("#", ...) == 0 ) then return end
+	if( not totalTicks or totalTicks <= 0 or not tickAmount or not spellName or select("#", ...) == 0 ) then return end
 
 	-- Retrieve the hot information
 	local inc = ( tickAmount == -1 or tickAmount == "-1" ) and 2 or 1
@@ -2077,8 +2063,8 @@ local function parseHotHeal(casterGUID, wasUpdated, spellID, tickAmount, totalTi
 	pending.duration = duration
 	pending.endTime = endTime
 	pending.stack = stack
-	pending.totalTicks = totalTicks or duration / tickInterval
-	pending.tickInterval = totalTicks and duration / totalTicks or tickInterval
+	pending.totalTicks = totalTicks
+	pending.tickInterval = duration / totalTicks
 	pending.spellID = spellID
 	pending.hasVariableTicks = type(tickAmount) == "string"
 	pending.isMutliTarget = (select("#", ...) / inc) > 1
@@ -2197,7 +2183,9 @@ end
 -- Channels use tick total because the tick interval varies by haste
 -- Hots use tick interval because the total duration varies but the tick interval stays the same
 function HealComm:CHAT_MSG_ADDON(prefix, message, channel, sender)
-	if( prefix ~= COMM_PREFIX or channel ~= distribution or sender == playerName ) then return end
+	if( prefix ~= COMM_PREFIX or channel ~= distribution ) then return end
+	sender = Ambiguate(sender, "none")
+	if( sender == playerName ) then return end
 
 	local commType, extraArg, spellID, arg1, arg2, arg3, arg4, arg5, arg6 = split(":", message)
 	local casterGUID = UnitGUID(sender)
@@ -2460,10 +2448,12 @@ end
 -- When the game tries to figure out the UnitID from the name it will prioritize players over non-players
 -- if there are conflicts in names it will pull the one with the least amount of current health
 function HealComm:UNIT_SPELLCAST_SENT(unit, spellName, spellRank, castOn)
-	if( unit ~= "player" or not spellData[spellName] or not averageHeal[spellName][spellRank] ) then return end
+	if( unit ~= "player" or not spellData[spellName] or not averageHeal[spellName][spellRank or ""] ) then return end
 
+	castOn = castOn or ""
 	castTarget = gsub(castOn, "(.-)%-(.*)$", "%1")
-	lastSentID = spellName .. spellRank
+	lastSentID = spellName .. (spellRank or "")
+	castGUIDs[lastSentID] = nil
 
 	-- Self cast is off which means it's possible to have a spell waiting for a target.
 	-- It's possible that it's the mouseover unit, but if a Target, TargetLast or AssistUnit call comes right after it means it's casting on that instead instead.
@@ -2486,25 +2476,27 @@ function HealComm:UNIT_SPELLCAST_SENT(unit, spellName, spellRank, castOn)
 end
 
 function HealComm:UNIT_SPELLCAST_START(unit, spellName, spellRank, id)
-	if( unit ~= "player" or not spellData[spellName] or not averageHeal[spellName][spellRank] or UnitIsCharmed("player") or not UnitPlayerControlled("player") ) then return end
-	local nameID = spellName .. spellRank
+	if( unit ~= "player" or not spellData[spellName] or not averageHeal[spellName][spellRank or ""] or UnitIsCharmed("player") or not UnitPlayerControlled("player") ) then return end
+	local nameID = spellName .. (spellRank or "")
 	local castGUID = castGUIDs[nameID]
 	if( not castGUID ) then
 		return
 	end
 
-	castID = id
-
 	-- Figure out who we are healing and for how much
 	local type, amount, ticks, localTicks = CalculateHealing(castGUID, spellName, spellRank)
+	local spellID = self.spellToID[nameID]
+	if not amount or not spellID then return end
 	local targets, amount = GetHealTargets(type, castGUID, max(amount, 0), spellName)
+	if not targets or not amount then return end
+	castID = id
 
 	if( type == DIRECT_HEALS ) then
-		parseDirectHeal(playerGUID, self.spellToID[nameID], amount, split(",", targets))
-		sendMessage(format("D::%d:%d:%s", self.spellToID[nameID] or 0, amount or "", targets))
+		parseDirectHeal(playerGUID, spellID, amount, split(",", targets))
+		sendMessage(format("D::%d:%d:%s", spellID, amount, targets))
 	elseif( type == CHANNEL_HEALS ) then
-		parseChannelHeal(playerGUID, self.spellToID[nameID], amount, localTicks, split(",", targets))
-		sendMessage(format("C::%d:%d:%s:%s", self.spellToID[nameID] or 0, amount, ticks, targets))
+		parseChannelHeal(playerGUID, spellID, amount, localTicks, split(",", targets))
+		sendMessage(format("C::%d:%d:%s:%s", spellID, amount, ticks, targets))
 	end
 end
 
@@ -2512,7 +2504,7 @@ HealComm.UNIT_SPELLCAST_CHANNEL_START = HealComm.UNIT_SPELLCAST_START
 
 function HealComm:UNIT_SPELLCAST_SUCCEEDED(unit, spellName, spellRank, id)
 	if( unit ~= "player" or not spellData[spellName] or id ~= castID or id == 0 ) then return end
-	local nameID = spellName .. spellRank
+	local nameID = spellName .. (spellRank or "")
 
 	castID = nil
 	parseHealEnd(playerGUID, nil, "name", self.spellToID[nameID], false)
@@ -2521,7 +2513,7 @@ end
 
 function HealComm:UNIT_SPELLCAST_STOP(unit, spellName, spellRank, id)
 	if( unit ~= "player" or not spellData[spellName] or id ~= castID ) then return end
-	local nameID = spellName .. spellRank
+	local nameID = spellName .. (spellRank or "")
 
 	castID = nil
 	parseHealEnd(playerGUID, nil, "name", self.spellToID[nameID], true)
@@ -2530,7 +2522,7 @@ end
 
 function HealComm:UNIT_SPELLCAST_CHANNEL_STOP(unit, spellName, spellRank, id)
 	if( unit ~= "player" or not spellData[spellName] or id ~= castID ) then return end
-	local nameID = spellName .. spellRank
+	local nameID = spellName .. (spellRank or "")
 
 	castID = nil
 	parseHealEnd(playerGUID, nil, "name", self.spellToID[nameID], false)
@@ -2541,7 +2533,7 @@ end
 function HealComm:UNIT_SPELLCAST_INTERRUPTED(unit, spellName, spellRank, id)
 	if( unit ~= "player" or not spellData[spellName] or castID ~= id ) then return end
 
-	local guid = castGUIDs[spellName .. spellRank]
+	local guid = castGUIDs[spellName .. (spellRank or "")]
 	if( guid ) then
 		ResetChargeData(guid, spellName, spellRank)
 	end
@@ -2549,6 +2541,7 @@ end
 
 -- It's faster to do heal delays locally rather than through syncing, as it only has to go from WoW -> Player instead of Caster -> WoW -> Player
 function HealComm:UNIT_SPELLCAST_DELAYED(unit, spellName, spellRank, id)
+	if not unit then return end
 	local casterGUID = UnitGUID(unit)
 	if( unit == "focus" or unit == "target" or not pendingHeals[casterGUID] or not pendingHeals[casterGUID][spellName] ) then return end
 
@@ -2780,10 +2773,10 @@ function HealComm:PARTY_MEMBERS_CHANGED()
 	guidToGroup[playerGUID or UnitGUID("player")] = 0
 	if( not wasInParty ) then self:UNIT_PET("player") end
 
-	for i=1, MAX_PARTY_MEMBERS do
+	for i=1, GetNumSubgroupMembers() do
 		local unit = "party" .. i
-		if( UnitExists(unit) ) then
-			local guid = UnitGUID(unit)
+		local guid = UnitGUID(unit)
+		if guid then
 			local lastGroup = guidToGroup[guid]
 			guidToUnit[guid] = unit
 			guidToGroup[guid] = 0
@@ -2811,10 +2804,10 @@ function HealComm:RAID_ROSTER_UPDATE()
 	end
 
 	-- Add new members
-	for i=1, MAX_RAID_MEMBERS do
+	for i=1, GetNumGroupMembers() do
 		local unit = "raid" .. i
-		if( UnitExists(unit) ) then
-			local guid = UnitGUID(unit)
+		local guid = UnitGUID(unit)
+		if guid then
 			local lastGroup = guidToGroup[guid]
 			guidToUnit[guid] = unit
 			guidToGroup[guid] = select(3, GetRaidRosterInfo(i))
@@ -2855,8 +2848,8 @@ function HealComm:OnInitialize()
 	end
 
 	-- Cache glyphs initially
-	for id=1, GetNumGlyphSockets() do
-		local enabled, _, glyphID = GetGlyphSocketInfo(id)
+	for id=1, NUM_GLYPH_SLOTS do
+		local enabled, _, _, glyphID = GetGlyphSocketInfo(id)
 		if( enabled and glyphID ) then
 			glyphCache[glyphID] = true
 			glyphCache[id] = glyphID
@@ -2888,6 +2881,8 @@ function HealComm:OnInitialize()
 	self.eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 	self.eventFrame:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 	self.eventFrame:RegisterEvent("PLAYER_TALENT_UPDATE")
+	self.eventFrame:RegisterEvent("SPELLS_CHANGED")
+	self.eventFrame:RegisterCustomEvent("PLAYER_TALENT_UPDATE_EX")
 	self.eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 	self.eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
 	self.eventFrame:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
@@ -2916,10 +2911,7 @@ function HealComm:OnInitialize()
 	hooksecurefunc("TargetLastTarget", function(...) HealComm:TargetLastTarget(...) end)
 	hooksecurefunc("CastSpellByName", function(...) HealComm:CastSpellByName(...) end)
 
-	-- Fixes hook error for people who are not on 3.2 yet
-	if( CastSpellByID ) then
-		hooksecurefunc("CastSpellByID", function(...) HealComm:CastSpellByID(...) end)
-	end
+	hooksecurefunc("CastSpellByID", function(...) HealComm:CastSpellByID(...) end)
 end
 
 function HealComm:GROUP_ROSTER_UPDATE()
