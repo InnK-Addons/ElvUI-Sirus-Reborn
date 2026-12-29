@@ -443,8 +443,8 @@ E:AddTag('mana:max:shortvalue', 'UNIT_MAXPOWER', function(unit)
 end)
 
 E:AddTag('difficultycolor', 'UNIT_LEVEL PLAYER_LEVEL_UP', function(unit)
-	local color
-	color = GetQuestDifficultyColor(UnitLevel(unit))
+	local level = UnitLevel(unit)
+	local color = GetQuestDifficultyColor(level > 0 and level or 999)
 
 	return Hex(color.r, color.g, color.b)
 end)
