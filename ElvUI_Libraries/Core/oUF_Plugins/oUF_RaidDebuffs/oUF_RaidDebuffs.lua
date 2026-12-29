@@ -97,6 +97,10 @@ do
 		["DRUID"] = {
 			["Curse"] = true,
 			["Poison"] = true
+		},
+		["MONK"] = {
+			["Poison"] = true,
+			["Disease"] = true
 		}
 	}
 

@@ -15,6 +15,7 @@ local dispellClasses = {
 	SHAMAN = {Curse = false, Poison = true, Disease = true},
 	DRUID = {Curse = true, Poison = true},
 	MAGE = {Curse = true},
+	MONK = {Poison = true, Disease = true},
 }
 
 local dispellFilter = dispellClasses[playerClass] or {}

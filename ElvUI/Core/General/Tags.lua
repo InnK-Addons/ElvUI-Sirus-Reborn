@@ -143,6 +143,7 @@ end
 
 local ClassPowers = {
 	DEATHKNIGHT	= SPELL_POWER_RUNES,
+	MONK		= SPELL_POWER_CHI,
 }
 
 Tags.Env.GetClassPower = function(unit)
@@ -171,7 +172,7 @@ Tags.Env.GetClassPower = function(unit)
 		end
 
 		if Min > 0 then
-			local power = ElvUF.colors.ClassBars[unitClass]
+			local power = ElvUF.colors.ClassBars[unitClass] or ElvUF.colors.class[unitClass]
 			local color = (dk and (ElvUF.colors.class.DEATHKNIGHT or power[spec ~= 5 and spec or 1])) or power
 			r, g, b = color.r, color.g, color.b
 		end

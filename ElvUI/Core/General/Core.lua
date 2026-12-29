@@ -166,6 +166,7 @@ E.HealingClasses = {
 	PALADIN = 1,
 	SHAMAN = 3,
 	DRUID = 3,
+	MONK = 2,
 	PRIEST = {1, 2}
 }
 
@@ -177,7 +178,8 @@ E.DispelClasses = {
 	SHAMAN = {Magic = false, Curse = true},
 	PALADIN = {Poison = true, Magic = false, Disease = true},
 	MAGE = {Curse = true},
-	DRUID = {Magic = false, Curse = true, Poison = true}
+	DRUID = {Magic = false, Curse = true, Poison = true},
+	MONK = {Poison = true, Disease = true}
 }
 
 --This frame everything in ElvUI should be anchored to for Eyefinity support.
