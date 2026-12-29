@@ -75,6 +75,7 @@ local function LoadSkin()
 			"MortalCheckButton", "AlchemyFlaskCheckButton", "ReplenishManaCheckButton",
 			"DummyDebuffsCheckButton", "ShatteringThrowDebuffCheckButton",
 			"HunterMarkImprovedDebuffCheckButton", "LadderCheckButton",
+			"SelfDamageCheckButton", "TolGarodOilCheckButton", "FocusMagicCheckButton", "PVETalentCheckButton",
 		}) do
 			local cb = options[key]
 			if cb then
