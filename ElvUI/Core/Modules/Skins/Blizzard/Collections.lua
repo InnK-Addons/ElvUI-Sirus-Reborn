@@ -27,8 +27,8 @@ local stateBorderColors = {
 local function UpdateModelBorders(frame)
 	for _, model in ipairs(frame.Models) do
 		if model.backdrop then
-			local state = model.Overlay.TransmogStateTexture
-			local color = state:IsShown() and (stateBorderColors[state:GetAtlas()] or E.media.rgbvaluecolor) or modelBorderColors[model.Overlay.Border:GetAtlas()] or E.media.bordercolor
+			local state = model.TransmogStateTexture
+			local color = state:IsShown() and (stateBorderColors[state:GetAtlas()] or E.media.rgbvaluecolor) or modelBorderColors[model.Border:GetAtlas()] or E.media.bordercolor
 			model.backdrop:SetBackdropBorderColor(unpack(color))
 		end
 	end
@@ -206,11 +206,11 @@ local function LoadSkin()
 			end
 
 			for _, model in ipairs(itemsFrame.Models) do
-				if model.Overlay and not model.isSkinned then
-					model.Overlay.Border:SetAlpha(0)
-					model.Overlay.TransmogStateTexture:SetAlpha(0)
-					model.Overlay.Highlight:SetTexture(1, 1, 1, 0.25)
-					model.Overlay.Highlight:SetAllPoints(model)
+				if not model.isSkinned then
+					model.Border:SetAlpha(0)
+					model.TransmogStateTexture:SetAlpha(0)
+					model.Highlight:SetTexture(1, 1, 1, 0.25)
+					model.Highlight:SetAllPoints(model)
 
 					model:CreateBackdrop("Default")
 					model.backdrop:SetOutside(model)
