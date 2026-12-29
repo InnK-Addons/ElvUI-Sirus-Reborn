@@ -1,75 +1,59 @@
 local E, L, V, P, G = unpack(ElvUI)
 local S = E:GetModule("Skins")
 
---Lua functions
---WoW API / Variables
+local _G = _G
+local next = next
+local hooksecurefunc = hooksecurefunc
 
-S:AddCallbackForAddon("Blizzard_BattlefieldMinimap", "Skin_Blizzard_BattlefieldMinimap", function()
+S:AddCallbackForAddon("Blizzard_BattlefieldMap", "Skin_Blizzard_BattlefieldMap", function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.bgmap then return end
 
-	BattlefieldMinimapCorner:Kill()
-	BattlefieldMinimapBackground:Kill()
-	BattlefieldMinimapTab:Kill()
+	local map, tab = _G.BattlefieldMapFrame, _G.BattlefieldMapTab
+	local canvas, border = map.ScrollContainer, map.BorderFrame
 
-	BattlefieldMinimap:SetClampedToScreen(true)
-	BattlefieldMinimap:SetFrameStrata("LOW")
-	BattlefieldMinimap:CreateBackdrop("Default")
-	BattlefieldMinimap.backdrop:Point("BOTTOMRIGHT", E.Border - E:Scale(6), -(E.Border - E:Scale(4)))
+	tab:SetParent(E.HiddenFrame)
+	border:StripTextures()
 
-	S:SetBackdropHitRect(BattlefieldMinimap, nil, true)
+	map:SetClampedToScreen(true)
+	map:SetFrameStrata("LOW")
+	map:CreateBackdrop("Default")
+	S:SetBackdropHitRect(map, nil, true)
+	S:HandleCloseButton(border.CloseButton, map.backdrop)
 
-	S:HandleCloseButton(BattlefieldMinimapCloseButton, BattlefieldMinimap.backdrop)
-	BattlefieldMinimapCloseButton:OffsetFrameLevel(5, BattlefieldMinimap)
+	map.ShowOpacity = tab.ShowOpacity
 
-	BattlefieldMinimap:EnableMouse(true)
-	BattlefieldMinimap:SetMovable(true)
+	canvas:HookScript("OnMouseDown", function(_, btn)
+		if btn == "LeftButton" and not _G.BattlefieldMapOptions.locked then
+			tab:StartMoving()
+		end
+	end)
 
-	BattlefieldMinimap:SetScript("OnMouseUp", function(self, btn)
+	canvas:HookScript("OnMouseUp", function(_, btn)
 		if btn == "LeftButton" then
-			if BattlefieldMinimapTab._moved then
-				BattlefieldMinimapTab:StopMovingOrSizing()
-				BattlefieldMinimapTab._moved = nil
-			end
+			tab:StopMovingOrSizing()
 		elseif btn == "RightButton" then
-			ToggleDropDownMenu(1, nil, BattlefieldMinimapTabDropDown, self:GetName(), 0, -4)
+			tab.OnClick(map, btn)
 		end
 	end)
 
-	BattlefieldMinimap:SetScript("OnMouseDown", function(_, btn)
-		if btn == "LeftButton" then
-			if BattlefieldMinimapOptions and BattlefieldMinimapOptions.locked then return end
-
-			BattlefieldMinimapTab._moved = true
-			BattlefieldMinimapTab:StartMoving()
-		end
+	hooksecurefunc(map, "RefreshAlpha", function()
+		map.backdrop:SetAlpha(1 - _G.BattlefieldMapOptions.opacity)
 	end)
 
-	hooksecurefunc("BattlefieldMinimap_UpdateOpacity", function()
-		BattlefieldMinimap.backdrop:SetAlpha(1.0 - BattlefieldMinimapOptions.opacity)
-	end)
+	local function OnEnter()
+		map:SetGlobalAlpha(1)
+		border:SetAlpha(1)
+		map.backdrop:SetAlpha(1)
+	end
 
-	local oldAlpha
-	BattlefieldMinimap:HookScript("OnEnter", function()
-		oldAlpha = BattlefieldMinimapOptions.opacity or 0
-		BattlefieldMinimap_UpdateOpacity(0)
-	end)
+	local function OnLeave()
+		map:RefreshAlpha()
+	end
 
-	BattlefieldMinimap:HookScript("OnLeave", function()
-		if oldAlpha then
-			BattlefieldMinimap_UpdateOpacity(oldAlpha)
-			oldAlpha = nil
-		end
-	end)
+	for _, frame in next, { canvas, border.CloseButton } do
+		frame:HookScript("OnEnter", OnEnter)
+		frame:HookScript("OnLeave", OnLeave)
+	end
 
-	BattlefieldMinimapCloseButton:HookScript("OnEnter", function()
-		oldAlpha = BattlefieldMinimapOptions.opacity or 0
-		BattlefieldMinimap_UpdateOpacity(0)
-	end)
-
-	BattlefieldMinimapCloseButton:HookScript("OnLeave", function()
-		if oldAlpha then
-			BattlefieldMinimap_UpdateOpacity(oldAlpha)
-			oldAlpha = nil
-		end
-	end)
+	if _G.BattlefieldMapOptions then map:RefreshAlpha() end
 end)
