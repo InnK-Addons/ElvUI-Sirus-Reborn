@@ -1,7 +1,7 @@
 local E, L, V, P, G = unpack(ElvUI)
 local CH = E:GetModule('Chat')
 
-local next, type, format, random = next, type, format, random
+local next, ipairs, type, format, random = next, ipairs, type, format, random
 local gmatch, strlower, strmatch, strsub = gmatch, strlower, strmatch, strsub
 
 local MEDIA = [[Interface\AddOns\ElvUI\Core\Media\ChatLogos\]]
@@ -84,7 +84,8 @@ local function Build()
 	realm = strmatch(realm, '^Proxy%a*%s+(.+)$') or realm
 	realm = strmatch(realm, '^(%a+)') or realm
 
-	for _, list in next, { REALMS[realm], REALMS.any } do
+	local lists = realm == 'Reborn' and { REALMS.Soulseeker, REALMS.Neverest, REALMS.Sirus, REALMS.any } or { REALMS[realm] or {}, REALMS.any }
+	for _, list in ipairs(lists) do
 		for icon, names in next, list do
 			for name in gmatch(names, '%S+') do
 				lookup[strlower(name)] = icon
