@@ -401,6 +401,8 @@ function A:Button_OnEnter()
 end
 
 function A:Button_OnClick()
+	if InCombatLockdown() then return end
+
 	if self.enchantIndex then
 		CancelItemTempEnchantment(self.enchantIndex)
 	elseif self.auraIndex then
