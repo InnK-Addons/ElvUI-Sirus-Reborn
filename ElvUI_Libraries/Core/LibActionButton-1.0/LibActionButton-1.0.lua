@@ -907,6 +907,7 @@ function InitializeEventHandler()
 	-- With those two, do we still need the ACTIONBAR equivalents of them?
 	lib.eventFrame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	lib.eventFrame:RegisterEvent("SPELL_UPDATE_USABLE")
+	lib.eventFrame:RegisterEvent("SPELL_UPDATE_CHARGES")
 	lib.eventFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 	lib.eventFrame:RegisterEvent("SPELLS_CHANGED")
 end
@@ -982,6 +983,8 @@ function OnEvent(frame, event, arg1, ...)
 		for button in next, NonActionButtons do
 			UpdateUsable(button)
 		end
+	elseif event == "SPELL_UPDATE_CHARGES" then
+		ForAllButtons(UpdateCount, true)
 	elseif event == "ACTIONBAR_UPDATE_COOLDOWN" then
 		for button in next, ActionButtons do
 			UpdateCooldown(button)
@@ -1433,7 +1436,8 @@ function UpdateCount(self)
 			self.Count:SetText(count)
 		end
 	else
-		self.Count:SetText("")
+		local charges, maxCharges = self:GetCharges()
+		self.Count:SetText(maxCharges and maxCharges > 1 and charges or "")
 	end
 end
 
@@ -1518,6 +1522,7 @@ Generic.HasAction               = function(self) return nil end
 Generic.GetActionText           = function(self) return "" end
 Generic.GetTexture              = function(self) return nil end
 Generic.GetCount                = function(self) return 0 end
+Generic.GetCharges              = function(self) return nil end
 Generic.GetCooldown             = function(self) return 0, 0, 0 end
 Generic.IsAttack                = function(self) return nil end
 Generic.IsEquipped              = function(self) return nil end
@@ -1545,6 +1550,7 @@ Action.HasAction               = function(self) return HasAction(self._state_act
 Action.GetActionText           = function(self) return GetActionText(self._state_action) end
 Action.GetTexture              = function(self) return GetActionTexture(self._state_action) end
 Action.GetCount                = function(self) return GetActionCount(self._state_action) end
+Action.GetCharges              = function(self) return GetActionCharges(self._state_action) end
 Action.GetCooldown             = function(self) return GetActionCooldown(self._state_action) end
 Action.IsAttack                = function(self) return IsAttackAction(self._state_action) end
 Action.IsEquipped              = function(self) return IsEquippedAction(self._state_action) end
@@ -1575,6 +1581,7 @@ Spell.HasAction               = function(self) return true end
 Spell.GetActionText           = function(self) return "" end
 Spell.GetTexture              = function(self) return GetSpellTexture(self._state_action) end
 Spell.GetCount                = function(self) return GetSpellCount(self._state_action) end
+Spell.GetCharges              = function(self) return GetSpellCharges(self._state_action) end
 Spell.GetCooldown             = function(self) return GetSpellCooldown(self._state_action) end
 Spell.IsAttack                = function(self) local slot = FindSpellBookSlotBySpellID(self._state_action) return slot and IsAttackSpell(slot, "spell") end -- needs spell book id as of 4.0.1.13066
 Spell.IsEquipped              = function(self) return nil end
