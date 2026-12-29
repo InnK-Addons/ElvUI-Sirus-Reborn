@@ -32,8 +32,6 @@ local C_Hardcore = C_Hardcore
 local GUILD_MOTD = GUILD_MOTD
 local GUILD = GUILD
 local MAX_PLAYER_LEVEL = MAX_PLAYER_LEVEL
-local CHAT_FLAG_AFK = CHAT_FLAG_AFK
-local CHAT_FLAG_DND = CHAT_FLAG_DND
 
 local tthead, ttsubh, ttoff = {r=0.4, g=0.78, b=1}, {r=0.75, g=0.9, b=1}, {r=.3,g=1,b=.3}
 local activezone, inactivezone = {r=0.3, g=1.0, b=0.3}, {r=0.65, g=0.65, b=0.65}
@@ -78,8 +76,8 @@ local function SortGuildTable(shift)
 end
 
 local onlinestatus = {
-	[CHAT_FLAG_AFK] = format('|cffFFFFFF[|r|cffFF9900%s|r|cffFFFFFF]|r', L["AFK"]),
-	[CHAT_FLAG_DND] = format('|cffFFFFFF[|r|cffFF3333%s|r|cffFFFFFF]|r', L["DND"]),
+	[1] = format('|cffFFFFFF[|r|cffFF9900%s|r|cffFFFFFF]|r', L["AFK"]),
+	[2] = format('|cffFFFFFF[|r|cffFF3333%s|r|cffFFFFFF]|r', L["DND"]),
 }
 
 local function GuildTotalMembers()
