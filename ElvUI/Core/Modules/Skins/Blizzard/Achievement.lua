@@ -228,6 +228,8 @@ S:AddCallbackForAddon("Blizzard_AchievementUI", "Skin_Blizzard_AchievementUI", f
 
 	AchievementFrameSummaryAchievements:Point("TOPLEFT", 5, -10)
 	AchievementFrameSummaryAchievements:Point("TOPRIGHT", -5, -30)
+	AchievementFrameSummaryCategories:Point("TOPLEFT", AchievementFrameSummaryAchievements, "BOTTOMLEFT", 0, -4)
+	AchievementFrameSummaryCategories:Point("TOPRIGHT", AchievementFrameSummaryAchievements, "BOTTOMRIGHT", 0, -4)
 
 	AchievementFrameAchievements:SetTemplate("Transparent")
 
