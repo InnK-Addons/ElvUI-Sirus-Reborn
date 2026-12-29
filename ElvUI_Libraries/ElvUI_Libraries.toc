@@ -2,7 +2,7 @@
 ## Notes: Libraries that power ElvUI
 ## Author: Elv, Simpy - Backported by Bunny67, Loaal, Apollyonn, Crum, Accidev, Рэйнбоу
 ## Version: 9.09.14
-## Interface: 30300
+## Interface: 50400
 ## X-oUF: ElvUF
 
 Libs.xml
