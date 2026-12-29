@@ -259,9 +259,10 @@ function lib:SendPluginVersionCheck(message)
 	end
 
 	local ChatType
-	if IsInRaid() then
-		local _, instanceType = IsInInstance()
-		ChatType = instanceType == "pvp" and "BATTLEGROUND" or "RAID"
+	if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
+		ChatType = "INSTANCE_CHAT"
+	elseif IsInRaid() then
+		ChatType = "RAID"
 	elseif IsInGroup() then
 		ChatType = "PARTY"
 	elseif IsInGuild() then
