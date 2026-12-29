@@ -1426,18 +1426,11 @@ function B:UpdateTokens()
 		if not (info and info.name) then break end
 
 		local button = currencies[i]
-		button.extraCurrencyType = info.currencyTypesID
-		button.itemID = info.itemID
+		button.currencyID = info.currencyTypesID
 		button:Show()
 
 		local icon = button.icon or button.Icon
 		icon:SetTexture(info.iconFileID)
-
-		if info.name == _G.HONOR_POINTS then
-			icon:SetTexCoord(0.06325, 0.59375, 0.03125, 0.57375)
-		elseif info.name == _G.ARENA_POINTS then
-			icon:SetTexCoord(0.06325, 1, 0.03125, 1)
-		end
 
 		if B.db.currencyFormat == 'ICON_TEXT' then
 			button.text:SetText(info.name..': '..BreakUpLargeNumbers(info.quantity))
@@ -1473,15 +1466,22 @@ local function IsVendorGray(info)
 		and info.itemPrice and info.itemPrice > 0
 end
 
-local function ReadGray(bag, slot, info)
-	if not info.hyperlink or info.isLocked or not IsVendorGray(info) then return end
+local FORTUNE_COOKIE_FIRST_ID, FORTUNE_COOKIE_LAST_ID = 109196, 109961
+
+local function IsFortuneCookie(info)
+	return B.db.vendorGrays.deleteFortuneCookie and info.itemID and info.quality == 1 and info.itemID >= FORTUNE_COOKIE_FIRST_ID and info.itemID <= FORTUNE_COOKIE_LAST_ID
+end
+
+local function ReadGray(bag, slot, info, deleting)
+	local isCookie = deleting and IsFortuneCookie(info)
+	if not info.hyperlink or info.isLocked or not (isCookie or IsVendorGray(info)) then return end
 	local guid = GetContainerItemGUID and GetContainerItemGUID(bag, slot)
 	if not guid or guid == '' or guid == 0 or not IsItemLockedByGUID or IsItemLockedByGUID(guid) then return end
 	if not info.stackCount or info.stackCount < 1 then return end
 
 	return {
 		bag = bag, slot = slot, guid = guid, id = info.itemID, link = info.hyperlink,
-		count = info.stackCount, price = info.itemPrice * info.stackCount,
+		count = info.stackCount, price = isCookie and 0 or info.itemPrice * info.stackCount,
 	}
 end
 
@@ -1491,7 +1491,7 @@ local function SameGray(item, current)
 end
 
 local function GrayStillMatches(item)
-	return SameGray(item, ReadGray(item.bag, item.slot, B:GetContainerItemInfo(item.bag, item.slot)))
+	return SameGray(item, ReadGray(item.bag, item.slot, B:GetContainerItemInfo(item.bag, item.slot), true))
 end
 
 -- The confirmation owns its snapshot. Never borrow or rebuild the vendor queue.
@@ -1506,8 +1506,8 @@ local function CollectGrays(items, deleting)
 						or (info.quality == 0 and (not info.itemClassID or not info.itemPrice))) then
 					return -- an occupied slot has incomplete item data
 				end
-				if IsVendorGray(info) then
-					local item = ReadGray(bag, slot, info)
+				if IsVendorGray(info) or (deleting and IsFortuneCookie(info)) then
+					local item = ReadGray(bag, slot, info, deleting)
 					if item then
 						if items then tinsert(items, item) end
 						value = value + item.price
@@ -1668,7 +1668,7 @@ function B:VendorGrayCheck()
 	local value = CanDeleteGrays() and CollectGrays(items, true)
 	if not value then
 		E:Print(L["Gray item deletion stopped. Check your bags and cursor, then try again."])
-	elseif value == 0 then
+	elseif #items == 0 then
 		E:Print(L["No gray items to sell."])
 	else
 		E:StaticPopup_Show('DELETE_GRAYS', nil, nil, { items = items, value = value })
@@ -2651,7 +2651,7 @@ function B:OpenAllBags(frame)
 		else
 			B:OpenBags()
 		end
-	else
+	elseif mail then
 		B:CloseAllBags()
 	end
 end
@@ -3282,7 +3282,7 @@ function B:GetBindLines()
 end
 
 function B:UpdateBindLines(_, cvar)
-	if cvar == 'USE_COLORBLIND_MODE' then
+	if cvar == 'colorblindMode' then
 		BIND = B:GetBindLines()
 	end
 end
@@ -3391,7 +3391,11 @@ function B:Initialize()
 	B:SecureHook('BackpackTokenFrame_Update', 'UpdateTokens')
 	B:SecureHook('ToggleBag')
 	B:SecureHook('ToggleBackpack')
-	B:SecureHook('CloseAllBags')
+	B:SecureHook('CloseAllBags', function(frame)
+		if not frame or (frame ~= _G.MerchantFrame and frame ~= _G.MailFrame) then
+			B:CloseAllBags()
+		end
+	end)
 	B:SecureHook('OpenAllBags')
 	_G.MerchantFrame:HookScript('OnShow', B.Merchant_OnShow)
 	_G.MerchantFrame:HookScript('OnHide', B.Merchant_OnHide)

@@ -441,6 +441,7 @@ P.bags = {
 		interval = 0.2,
 		details = false,
 		progressBar = true,
+		deleteFortuneCookie = false,
 	},
 	split = {
 		bagSpacing = 5,
