@@ -532,6 +532,18 @@ function UF:CreateAndUpdateUFGroup(group, numGroup)
 	end
 end
 
+function UF:SetInitialSizes(header, db)
+	local infoPanel = db.infoPanel and db.infoPanel.enable and db.infoPanel.height or 0
+	header:SetAttribute("initial-width", E:Scale(db.width))
+	header:SetAttribute("initial-height", E:Scale(db.height + infoPanel))
+
+	for suffix, childDB in next, { target = db.targetsGroup, pet = db.petsGroup } do
+		header:SetAttribute("initial-"..suffix.."-width", E:Scale(childDB.width))
+		header:SetAttribute("initial-"..suffix.."-height", E:Scale(childDB.height))
+		header:SetAttribute("initial-"..suffix.."-anchor", childDB.enable and format("%s,%s,%s,%s", E.InversePoints[childDB.anchorPoint], childDB.anchorPoint, E:Scale(childDB.xOffset), E:Scale(childDB.yOffset)) or nil)
+	end
+end
+
 function UF.groupPrototype:GetAttribute(name)
 	return self.groups[1]:GetAttribute(name)
 end
@@ -556,6 +568,7 @@ function UF.groupPrototype:Configure_Groups(frame)
 			group:Hide()
 
 			UF:ConvertGroupDB(group)
+			UF:SetInitialSizes(group, db)
 			if point == "LEFT" or point == "RIGHT" then
 				group:SetAttribute("xOffset", db.horizontalSpacing * DIRECTION_TO_HORIZONTAL_SPACING_MULTIPLIER[direction])
 				group:SetAttribute("yOffset", 0)
@@ -877,6 +890,7 @@ function UF:CreateAndUpdateHeaderGroup(group, groupFilter, template, headerUpdat
 		end
 	else
 		self[group].db = db
+		UF:SetInitialSizes(self[group], db)
 
 		if not UF.headerFunctions[group] then UF.headerFunctions[group] = {} end
 		UF.headerFunctions[group].Update = function()
@@ -1023,20 +1037,9 @@ function UF:CreateTargetsGroupUnit(key, moverName, groupFilter, moverY)
 					UnregisterUnitWatch(frame)
 					frame:SetParent(E.HiddenFrame)
 				end
-			else
-				if childDB.enable then
-					frame:SetAttribute("initial-anchor", format("%s,%s,%d,%d", E.InversePoints[childDB.anchorPoint], childDB.anchorPoint, childDB.xOffset, childDB.yOffset))
-					frame:SetAttribute("initial-width", childDB.width)
-					frame:SetAttribute("initial-height", childDB.height)
-				end
 			end
-		else
-			if not InCombatLockdown() then
-				frame:Size(frame.UNIT_WIDTH, frame.UNIT_HEIGHT)
-			else
-				frame:SetAttribute("initial-width", frame.UNIT_WIDTH)
-				frame:SetAttribute("initial-height", frame.UNIT_HEIGHT)
-			end
+		elseif not InCombatLockdown() then
+			frame:Size(frame.UNIT_WIDTH, frame.UNIT_HEIGHT)
 		end
 
 		--Health

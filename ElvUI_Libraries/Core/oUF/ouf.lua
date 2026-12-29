@@ -605,6 +605,21 @@ do
 				frame:SetAttribute('*type2', 'togglemenu')
 				frame:SetAttribute('toggleForVehicle', true)
 				frame:SetAttribute('oUF-guessUnit', unit)
+
+				local initial = suffix and 'initial-' .. suffix .. '-' or 'initial-'
+				local width, height = header:GetAttribute(initial .. 'width'), header:GetAttribute(initial .. 'height')
+				if(width and height) then
+					frame:SetWidth(width)
+					frame:SetHeight(height)
+				end
+
+				local anchor = suffix and header:GetAttribute(initial .. 'anchor')
+				if(anchor) then
+					local point, relativePoint, x, y = strsplit(',', anchor)
+					frame:ClearAllPoints()
+					frame:SetPoint(point, self, relativePoint, tonumber(x), tonumber(y))
+					RegisterUnitWatch(frame)
+				end
 			end
 		end
 

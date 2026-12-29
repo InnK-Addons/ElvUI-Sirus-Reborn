@@ -213,12 +213,6 @@ function UF:Update_PartyFrames(frame, db)
 				UnregisterUnitWatch(frame)
 				frame:SetParent(E.HiddenFrame)
 			end
-		else
-			if childDB.enable then
-				frame:SetAttribute("initial-anchor", format("%s,%s,%d,%d", E.InversePoints[childDB.anchorPoint], childDB.anchorPoint, childDB.xOffset, childDB.yOffset))
-				frame:SetAttribute("initial-width", frame.UNIT_WIDTH)
-				frame:SetAttribute("initial-height", frame.UNIT_HEIGHT)
-			end
 		end
 
 		--Health
@@ -231,9 +225,6 @@ function UF:Update_PartyFrames(frame, db)
 	else
 		if not InCombatLockdown() then
 			frame:Size(frame.UNIT_WIDTH, frame.UNIT_HEIGHT)
-		else
-			frame:SetAttribute("initial-width", frame.UNIT_WIDTH)
-			frame:SetAttribute("initial-height", frame.UNIT_HEIGHT)
 		end
 
 		UF:Configure_InfoPanel(frame)

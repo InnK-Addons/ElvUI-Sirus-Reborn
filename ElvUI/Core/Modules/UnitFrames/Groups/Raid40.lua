@@ -178,9 +178,6 @@ function UF:Update_Raid40Frames(frame, db)
 
 	if not InCombatLockdown() then
 		frame:Size(frame.UNIT_WIDTH, frame.UNIT_HEIGHT)
-	else
-		frame:SetAttribute("initial-width", frame.UNIT_WIDTH)
-		frame:SetAttribute("initial-height", frame.UNIT_HEIGHT)
 	end
 
 	UF:Configure_InfoPanel(frame)
