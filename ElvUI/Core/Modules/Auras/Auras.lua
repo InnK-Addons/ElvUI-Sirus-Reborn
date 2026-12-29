@@ -6,6 +6,8 @@ local ElvUF = E.oUF
 
 local _G = _G
 local unpack = unpack
+local ipairs = ipairs
+local ceil = math.ceil
 local floor = math.floor
 local huge = math.huge
 local tinsert = tinsert
@@ -17,8 +19,7 @@ local UnitIsUnit = UnitIsUnit
 local GetCVar = GetCVar
 local hooksecurefunc = hooksecurefunc
 local strlower = strlower
-local CancelItemTempEnchantment = CancelItemTempEnchantment
-local CancelUnitBuff = CancelUnitBuff
+local InCombatLockdown = InCombatLockdown
 local GetInventoryItemQuality = GetInventoryItemQuality
 local GetWeaponEnchantInfo = GetWeaponEnchantInfo
 local GetInventoryItemTexture = GetInventoryItemTexture
@@ -98,7 +99,6 @@ local MasqueButtonData = {
 local enchantableSlots = { [1] = 16, [2] = 17 }
 
 local sortList, sortPool = {}, {}
-local consolidateSortEntries, consolidateSortPool = {}, {}
 local sortKey, sortReverse, sortSeparate = 'index', false, 0
 
 local function AuraSort(a, b)
@@ -119,7 +119,7 @@ local function AuraSort(a, b)
 end
 
 local CONSOLIDATED_PER_ROW = 4
-local CONSOLIDATED_MAX_BUTTONS = 32
+local MAX_BUFFS = 40
 
 function A:MasqueData(texture, highlight)
 	local data = E:CopyTable({}, MasqueButtonData)
@@ -183,9 +183,8 @@ function A:CreateIcon(button)
 
 	button:RegisterForClicks('RightButtonUp')
 
-	button:SetScript('OnClick', A.Button_OnClick)
-	button:SetScript('OnEnter', A.Button_OnEnter)
-	button:SetScript('OnLeave', A.Button_OnLeave)
+	button:HookScript('OnEnter', A.Button_OnEnter)
+	button:HookScript('OnLeave', A.Button_OnLeave)
 
 	-- support cooldown override
 	if not button.isRegisteredCooldown then
@@ -309,12 +308,6 @@ function A:UpdateAura(button, index)
 
 	local db = A.db[button.auraType]
 
-	if button.consolidateStyled then
-		button.consolidateStyled = nil
-		A:UpdateIcon(button, true)
-	end
-
-	button:Show()
 	button.text:SetShown(db.showDuration)
 	button.statusBar:SetShown((db.barShow and duration > 0) or (db.barShow and db.barNoDuration and duration == 0))
 	button.count:SetText(count and count > 1 and count or '')
@@ -341,11 +334,6 @@ end
 
 function A:UpdateTempEnchant(button, index, expiration)
 	local db = A.db[button.auraType]
-
-	if button.consolidateStyled then
-		button.consolidateStyled = nil
-		A:UpdateIcon(button, true)
-	end
 
 	button.count:SetText('')
 	button.text:SetShown(db.showDuration)
@@ -384,30 +372,12 @@ function A:Button_OnLeave()
 end
 
 function A:Button_OnEnter()
-	if self.consolidated then
-		local holder = self.header and self.header.consolidatedHolder
-		if holder then
-			holder.hideTimer = 0
-			holder:Show()
-		end
-
-		return
-	end
+	if self == self.header.consolidateProxy then return end
 
 	local db = A.db[self.auraType]
 	GameTooltip:SetOwner(self, db.tooltipAnchorType or 'ANCHOR_BOTTOMLEFT', db.tooltipAnchorX or -5, db.tooltipAnchorY or-5)
 
 	A:SetTooltip(self)
-end
-
-function A:Button_OnClick()
-	if InCombatLockdown() then return end
-
-	if self.enchantIndex then
-		CancelItemTempEnchantment(self.enchantIndex)
-	elseif self.auraIndex then
-		CancelUnitBuff('player', self.auraIndex, self.filter)
-	end
 end
 
 function A:UpdateTime(button, expiration, modRate)
@@ -435,28 +405,34 @@ function A:Button_Tick(button)
 	end
 end
 
-function A:Header_Tick(header)
-	local buttons = header.buttons
-	if not buttons then return end
-
-	for i = 1, header.lastVisibleButton or 0 do
+local function TickButtons(buttons, count)
+	for i = 1, count do
 		local button = buttons[i]
 		if button:IsShown() then
 			A:Button_Tick(button)
 		end
 	end
+end
 
-	if header.consolidatedHolder and header.consolidatedHolder:IsShown() then
-		for i = 1, header.consolidatedCount or 0 do
-			local button = header.consolidated[i]
-			if button:IsShown() then
-				A:Button_Tick(button)
+function A:Header_Tick(header)
+	TickButtons(header.buttons, header.lastVisibleButton or 0)
+
+	if header.enchants then
+		TickButtons(header.enchants, #header.enchants)
+
+		local popup = header.consolidateHeader
+		if popup:IsVisible() then
+			TickButtons(header.consolidated, #header.consolidated)
+
+			if not InCombatLockdown() and not popup:IsMouseOver(5, -5, -5, 5) and not header.consolidateProxy:IsMouseOver() then
+				popup.hideTime = popup.hideTime or GetTime() + 0.5
+				if popup.hideTime <= GetTime() then
+					popup:Hide()
+				end
+			else
+				popup.hideTime = nil
 			end
 		end
-	end
-
-	if header.consolidateExit and header.consolidateExit <= GetTime() then
-		A:UpdateAllAuras(header)
 	end
 end
 
@@ -468,7 +444,7 @@ function A:Header_StopTicker(header)
 end
 
 function A:Header_StartTicker(header)
-	if header.ticker or not header:IsVisible() or not (header.lastVisibleButton or header.consolidateExit) then return end
+	if header.ticker or not header:IsVisible() or not header.lastVisibleButton then return end
 
 	header.ticker = C_Timer.NewTicker(TICK_INTERVAL, function()
 		A:Header_Tick(header)
@@ -476,6 +452,7 @@ function A:Header_StartTicker(header)
 end
 
 function A:Header_OnShow()
+	A:UpdateAllAuras(self)
 	A:Header_StartTicker(self)
 end
 
@@ -485,8 +462,19 @@ end
 
 function A:Header_OnEvent(event, unit, ...)
 	if event == 'PLAYER_ENTERING_WORLD' then
+		if self.enchants and not InCombatLockdown() then
+			self:SetAttribute('unit', 'player')
+		end
+
 		A:UpdateAllAuras(self)
 	elseif (event == 'UNIT_AURA' or event == 'UNIT_INVENTORY_CHANGED') and unit == 'player' then
+		A:UpdateAllAuras(self)
+	end
+end
+
+function A:Header_OnAttributeChanged(name)
+	name = strlower(name)
+	if name == '_mainenchanted' or name == '_secondaryenchanted' then
 		A:UpdateAllAuras(self)
 	end
 end
@@ -501,87 +489,15 @@ function A:UpdateMasque(header)
 end
 
 function A:UpdateAllAuras(header)
-    if not header or not header.buttons then return end
-    if not A.db or not A.db[header.auraType] then return end
+	if not header or not header.buttons then return end
+	if not A.db or not A.db[header.auraType] then return end
 
-    for i = 1, #header.buttons do
-        header.buttons[i].auraIndex = nil
-        header.buttons[i].enchantIndex = nil
-        header.buttons[i].consolidated = nil
-    end
+	if header.enchants then
+		A:UpdateBuffs(header)
+		return
+	end
 
 	local buttonIndex = 1
-
-	-- Handle weapon enchants for buffs
-	if header.filter == 'HELPFUL' then
-		local hasMainHandEnchant, mainHandExpiration, _, hasOffHandEnchant, offHandExpiration = GetWeaponEnchantInfo()
-
-		if hasMainHandEnchant and header.buttons[buttonIndex] then
-			local button = header.buttons[buttonIndex]
-			button.enchantIndex = 1
-			button:Show()
-			A:UpdateTempEnchant(button, 16, mainHandExpiration)
-			buttonIndex = buttonIndex + 1
-		end
-
-		if hasOffHandEnchant and header.buttons[buttonIndex] then
-			local button = header.buttons[buttonIndex]
-			button.enchantIndex = 2
-			button:Show()
-			A:UpdateTempEnchant(button, 17, offHandExpiration)
-			buttonIndex = buttonIndex + 1
-		end
-	end
-
-	local consolidate = header.consolidatedHolder and GetCVar('consolidateBuffs') == '1'
-	local consolidatedMap
-	local numConsolidated = 0
-
-	if header.consolidatedHolder then
-		wipe(header.consolidatedList)
-		header.consolidateExit = nil
-	end
-
-	if consolidate then
-		consolidatedMap = {}
-
-		local now = GetTime()
-		local cIndex = 1
-		while true do
-			local name, _, _, _, _, duration, expiration, _, _, shouldConsolidate = UnitAura('player', cIndex, 'HELPFUL')
-			if not name then break end
-
-			if shouldConsolidate then
-				local exitTime
-				if duration and duration > 30 and expiration and expiration > 0 then
-					exitTime = expiration - max(10, duration / 10)
-				end
-
-				if not exitTime or exitTime > now then
-					tinsert(header.consolidatedList, cIndex)
-					consolidatedMap[cIndex] = true
-
-					if exitTime and (not header.consolidateExit or exitTime < header.consolidateExit) then
-						header.consolidateExit = exitTime
-					end
-				end
-			end
-
-			cIndex = cIndex + 1
-		end
-
-		numConsolidated = #header.consolidatedList
-		if numConsolidated > 0 then
-			header.consolidateButton = header.buttons[buttonIndex]
-			if header.consolidateButton then
-				buttonIndex = buttonIndex + 1
-			else
-				numConsolidated = 0
-			end
-		end
-	end
-
-	-- Scan all auras
 	local db = A.db[header.auraType]
 	local priority = (db and db.priority and db.priority ~= '') and { split(',', db.priority) } or nil
 
@@ -592,103 +508,115 @@ function A:UpdateAllAuras(header)
 
 	wipe(sortList)
 
-	if buttonIndex <= #header.buttons then
-		local index = 1
-		while true do
-			local name, _, _, _, debuffType, duration, expirationTime, caster, isStealable, _, spellID = UnitAura('player', index, header.filter)
-			if not name then break end
+	local index = 1
+	while true do
+		local name, _, _, _, debuffType, duration, expirationTime, caster, _, _, spellID = UnitAura('player', index, header.filter)
+		if not name then break end
 
-			local isPlayer = caster == 'player' or caster == 'vehicle'
+		local isPlayer = caster == 'player' or caster == 'vehicle'
 
-			local allow = true
-			if priority then
-				local isUnit = caster and UnitIsUnit('player', caster)
-				local noDuration = (not duration or duration == 0)
-				local canDispell = (header.filter == 'HELPFUL' and isStealable) or (header.filter == 'HARMFUL' and debuffType and E:IsDispellableByMe(debuffType))
-				allow = UF:CheckFilter(name, caster, spellID, true, isPlayer, isUnit, true, noDuration, canDispell, unpack(priority))
+		local allow = true
+		if priority then
+			local isUnit = caster and UnitIsUnit('player', caster)
+			local noDuration = (not duration or duration == 0)
+			local canDispell = debuffType and E:IsDispellableByMe(debuffType)
+			allow = UF:CheckFilter(name, caster, spellID, true, isPlayer, isUnit, true, noDuration, canDispell, unpack(priority))
+		end
+
+		if allow then
+			local slot = #sortList + 1
+			local entry = sortPool[slot]
+			if not entry then
+				entry = {}
+				sortPool[slot] = entry
 			end
 
-			if allow and not (consolidatedMap and consolidatedMap[index]) then
-				local slot = #sortList + 1
-				local entry = sortPool[slot]
-				if not entry then
-					entry = {}
-					sortPool[slot] = entry
-				end
+			entry.index = index
+			entry.name = name
+			entry.expiration = (expirationTime and expirationTime > 0) and expirationTime or huge
+			entry.isPlayer = isPlayer
 
-				entry.index = index
-				entry.name = name
-				entry.expiration = (expirationTime and expirationTime > 0) and expirationTime or huge
-				entry.isPlayer = isPlayer
-
-				sortList[slot] = entry
-			end
-
-			index = index + 1
+			sortList[slot] = entry
 		end
 
-		if sortSeparate ~= 0 or sortReverse or sortKey ~= 'index' then
-			sort(sortList, AuraSort)
-		end
-
-		for i = 1, #sortList do
-			local button = header.buttons[buttonIndex]
-			if not button then break end
-
-			A:UpdateAura(button, sortList[i].index)
-			buttonIndex = buttonIndex + 1
-		end
+		index = index + 1
 	end
 
-	-- Hide unused buttons
+	if sortSeparate ~= 0 or sortReverse or sortKey ~= 'index' then
+		sort(sortList, AuraSort)
+	end
+
+	for i = 1, #sortList do
+		local button = header.buttons[buttonIndex]
+		if not button then break end
+
+		button:Show()
+		A:UpdateAura(button, sortList[i].index)
+		buttonIndex = buttonIndex + 1
+	end
+
 	for i = buttonIndex, #header.buttons do
 		header.buttons[i]:Hide()
 		header.buttons[i].auraIndex = nil
-		header.buttons[i].enchantIndex = nil
 	end
 
-	A:UpdateConsolidate(header, numConsolidated)
-
-	-- Position buttons
 	A:PositionButtons(header)
 end
 
-function A:UpdateConsolidate(header, numConsolidated)
-	local holder = header.consolidatedHolder
-	if not holder then return end
-
-	local db = A.db.buffs
-	local button = header.consolidateButton
-
-	if numConsolidated == 0 then
-		header.consolidatedCount = nil
-		if button then
-			button.consolidated = nil
-
-			if button.consolidateStyled then
-				button.consolidateStyled = nil
-				A:UpdateIcon(button, true)
-			end
-
-			header.consolidateButton = nil
-		end
-
-		holder:Hide()
-		return
+function A:UpdateBuffs(header)
+	local hasMainHand, mainHandExpiration, _, hasOffHand, offHandExpiration = GetWeaponEnchantInfo()
+	if hasMainHand then
+		A:UpdateTempEnchant(header.enchants[1], enchantableSlots[1], mainHandExpiration)
 	end
 
-	A:ClearAuraTime(button)
-	local color = E.db.general.bordercolor
-	E:ClearForcedBorderColor(button, color.r, color.g, color.b)
-	E:ClearForcedBorderColor(button.statusBar.backdrop, color.r, color.g, color.b)
-	button.consolidated = true
-	button.consolidateStyled = true
-	button.auraIndex = nil
-	button.enchantIndex = nil
+	if hasOffHand then
+		A:UpdateTempEnchant(header.enchants[2], enchantableSlots[2], offHandExpiration)
+	end
 
+	local lastVisible = 0
+	for i, button in ipairs(header.buttons) do
+		if button:IsShown() then
+			A:UpdateAura(button, button:GetID())
+			lastVisible = i
+		end
+	end
+
+	header.lastVisibleButton = lastVisible
+
+	A:UpdateConsolidate(header)
+	A:Header_StartTicker(header)
+end
+
+function A:UpdateConsolidate(header)
+	local proxy = header.consolidateProxy
+	if not proxy:IsShown() then return end
+
+	local count, index = 0, 1
+	while true do
+		local name, _, _, _, _, _, _, _, _, shouldConsolidate = UnitAura('player', index, 'HELPFUL')
+		if not name then break end
+
+		if shouldConsolidate then
+			count = count + 1
+		end
+
+		index = index + 1
+	end
+
+	proxy.count:SetText(count)
+
+	for _, button in ipairs(header.consolidated) do
+		if button:IsShown() then
+			A:UpdateAura(button, button:GetID())
+			button.statusBar:Hide()
+		end
+	end
+end
+
+function A:UpdateConsolidateProxy(button)
+	local db = A.db.buffs
 	local iconWidth = db.size
 	local iconHeight = (db.keepSizeRatio and iconWidth) or db.height
-	button:SetSize(iconWidth, iconHeight)
 
 	local left, right, top, bottom = 0.1, 0.4, 0.2, 0.8
 	if not db.keepSizeRatio then
@@ -704,101 +632,68 @@ function A:UpdateConsolidate(header, numConsolidated)
 
 	button.texture:SetTexture([[Interface\Buttons\BuffConsolidation]])
 	button.texture:SetTexCoord(left, right, top, bottom)
-	button.count:SetText(numConsolidated)
 	button.statusBar:Hide()
-	button:Show()
+end
 
-	local list = header.consolidatedList
+local function SetHeaderLayout(header, db, direction, width, height, wrapAfter, maxWraps)
+	local xOffset = E:Scale(width + db.horizontalSpacing) * DIRECTION_TO_HORIZONTAL_SPACING_MULTIPLIER[direction]
+	local yOffset = E:Scale(height + db.verticalSpacing) * DIRECTION_TO_VERTICAL_SPACING_MULTIPLIER[direction]
+	local isHorizontal = IS_HORIZONTAL_GROWTH[direction]
 
-	if sortSeparate ~= 0 or sortReverse or sortKey ~= 'index' then
-		wipe(consolidateSortEntries)
-		for i = 1, #list do
-			local cIndex = list[i]
-			local name, _, _, _, _, _, expiration, caster = UnitAura('player', cIndex, 'HELPFUL')
-			local entry = consolidateSortPool[i]
-			if not entry then
-				entry = {}
-				consolidateSortPool[i] = entry
-			end
-			entry.index = cIndex
-			entry.name = name or ''
-			entry.expiration = (expiration and expiration > 0) and expiration or huge
-			entry.isPlayer = caster == 'player' or caster == 'vehicle'
-			consolidateSortEntries[i] = entry
+	header:SetAttribute('point', DIRECTION_TO_POINT[direction])
+	header:SetAttribute('xOffset', isHorizontal and xOffset or 0)
+	header:SetAttribute('yOffset', isHorizontal and 0 or yOffset)
+	header:SetAttribute('wrapXOffset', isHorizontal and 0 or xOffset)
+	header:SetAttribute('wrapYOffset', isHorizontal and yOffset or 0)
+	header:SetAttribute('wrapAfter', wrapAfter)
+	header:SetAttribute('maxWraps', maxWraps)
+end
+
+function A:UpdateBuffHeader(header, width, height, headerWidth, headerHeight)
+	local db = A.db.buffs
+
+	header:SetAttribute('_ignore', true)
+	header:SetAttribute('minWidth', headerWidth)
+	header:SetAttribute('minHeight', headerHeight)
+	header:SetAttribute('sortMethod', db.sortMethod)
+	header:SetAttribute('sortDirection', db.sortDir)
+	header:SetAttribute('separateOwn', tonumber(db.seperateOwn) or 0)
+	header:SetAttribute('consolidateTo', GetCVar('consolidateBuffs') == '1' and 1 or nil)
+	SetHeaderLayout(header, db, db.growthDirection, width, height, db.wrapAfter or 8, db.maxWraps or 5)
+
+	for _, buttons in ipairs({ header.buttons, header.enchants, header.consolidated }) do
+		for _, button in ipairs(buttons) do
+			A:Update_CooldownOptions(button)
+			A:UpdateIcon(button, true)
 		end
-		sort(consolidateSortEntries, AuraSort)
-		for i = 1, #consolidateSortEntries do
-			list[i] = consolidateSortEntries[i].index
-		end
 	end
 
-	local maxButtons = math.min(db.consolidateMax or CONSOLIDATED_MAX_BUTTONS, CONSOLIDATED_MAX_BUTTONS)
-	local shown = 0
-	for i = 1, math.min(#list, maxButtons) do
-		local popupButton = header.consolidated[i]
-		if not popupButton then break end
-		shown = shown + 1
-		A:UpdateAura(popupButton, list[i])
-		popupButton.statusBar:Hide()
-	end
-
-	header.consolidatedCount = shown
-	for i = shown + 1, #header.consolidated do
-		header.consolidated[i]:Hide()
-	end
+	local proxy, popup = header.consolidateProxy, header.consolidateHeader
+	A:UpdateIcon(proxy, true)
+	A:UpdateConsolidateProxy(proxy)
 
 	local size = db.consolidateSize or 24
 	local popupHeight = (db.keepSizeRatio and size) or (size * db.height / db.size)
-	local hSpacing = db.horizontalSpacing
-	local vSpacing = db.verticalSpacing
+	for _, button in ipairs(header.consolidated) do
+		button:SetSize(size, popupHeight)
+	end
+
 	local direction = db.consolidateDirection or 'RIGHT_DOWN'
-	local point = DIRECTION_TO_POINT[direction]
-	local isHorizontal = IS_HORIZONTAL_GROWTH[direction]
-	local hMult = DIRECTION_TO_HORIZONTAL_SPACING_MULTIPLIER[direction]
-	local vMult = DIRECTION_TO_VERTICAL_SPACING_MULTIPLIER[direction]
+	SetHeaderLayout(popup, db, direction, size, popupHeight, CONSOLIDATED_PER_ROW, ceil((db.consolidateMax or 32) / CONSOLIDATED_PER_ROW))
 
-	local rows = math.ceil(shown / CONSOLIDATED_PER_ROW)
-	local cols = math.min(shown, CONSOLIDATED_PER_ROW)
-	if not isHorizontal then
-		cols, rows = rows, cols
-	end
-
+	local side = (direction == 'LEFT_DOWN' or direction == 'LEFT_UP') and 'RIGHT' or 'LEFT'
+	local isUp = direction == 'UP_RIGHT' or direction == 'UP_LEFT'
 	local pad = E.Border + 2
-	holder:SetSize(cols * size + (cols - 1) * hSpacing + pad * 2, rows * popupHeight + (rows - 1) * vSpacing + pad * 2)
+	popup:ClearAllPoints()
+	popup:Point((isUp and 'BOTTOM' or 'TOP')..side, proxy, (isUp and 'TOP' or 'BOTTOM')..side, side == 'RIGHT' and -pad or pad, isUp and pad or -pad)
+	popup:SetClampRectInsets(-pad, pad, pad, -pad)
+	popup:SetSize(size, popupHeight)
+	popup:SetAttribute('minWidth', size)
+	popup:SetAttribute('minHeight', popupHeight)
+	popup.backdrop:SetOutside(popup, pad, pad)
 
-	for i = 1, shown do
-		local popupButton = header.consolidated[i]
-		popupButton:SetSize(size, popupHeight)
-
-		local wrap = floor((i - 1) / CONSOLIDATED_PER_ROW)
-		local slot = (i - 1) % CONSOLIDATED_PER_ROW
-		local row, col
-		if isHorizontal then
-			row, col = wrap, slot
-		else
-			col, row = wrap, slot
-		end
-
-		popupButton:ClearAllPoints()
-		popupButton:Point(point, holder, point, (col * (size + hSpacing) + pad) * hMult, (row * (popupHeight + vSpacing) + pad) * vMult)
-	end
-
-	local upFirst = direction == 'UP_RIGHT' or direction == 'UP_LEFT'
-	local leftFirst = direction == 'LEFT_DOWN' or direction == 'LEFT_UP'
-
-	local holderPoint, buttonPoint
-	if upFirst then
-		holderPoint = leftFirst and 'BOTTOMRIGHT' or 'BOTTOMLEFT'
-		buttonPoint = leftFirst and 'TOPRIGHT' or 'TOPLEFT'
-	else
-		holderPoint = leftFirst and 'TOPRIGHT' or 'TOPLEFT'
-		buttonPoint = leftFirst and 'BOTTOMRIGHT' or 'BOTTOMLEFT'
-	end
-
-	holder:ClearAllPoints()
-	holder:Point(holderPoint, button, buttonPoint, 0, 0)
-	holder:SetFrameStrata(button:GetFrameStrata())
-	holder:SetFrameLevel(button:GetFrameLevel() + 5)
+	header:SetAttribute('_ignore', nil)
+	header:SetAttribute('unit', 'player')
 end
 
 function A:PositionButtons(header)
@@ -846,7 +741,7 @@ function A:PositionButtons(header)
 
 	-- The allocated pool can be much larger than the current set of auras.
 	header.lastVisibleButton = lastVisible
-	if lastVisible or header.consolidateExit then
+	if lastVisible then
 		A:Header_StartTicker(header)
 	else
 		A:Header_StopTicker(header)
@@ -855,6 +750,11 @@ end
 
 function A:UpdateHeader(header)
 	if not E.private.auras.enable then return end
+
+	if header.enchants and InCombatLockdown() then
+		A:RegisterEvent('PLAYER_REGEN_ENABLED')
+		return
+	end
 
 	local db = A.db[header.auraType]
 	local width, height = db.size, (db.keepSizeRatio and db.size) or db.height
@@ -882,31 +782,17 @@ function A:UpdateHeader(header)
 
 	header:SetSize(headerWidth, headerHeight)
 
-	if header.buttons then
+	if header.enchants then
+		A:UpdateBuffHeader(header, width, height, headerWidth, headerHeight)
+	else
 		for i = #header.buttons + 1, maxButtons do
-			local button = CreateFrame('Button', header.name..'Button'..i, header)
-			button:SetID(i)
-			button:Hide()
-			A:CreateIcon(button)
-			header.buttons[i] = button
+			A:CreateAuraButton(header, i)
 		end
 
 		for i = 1, #header.buttons do
 			local button = header.buttons[i]
-			if button then
-				A:Update_CooldownOptions(button)
-				A:UpdateIcon(button, true)
-			end
-		end
-
-		if header.consolidated then
-			for i = 1, #header.consolidated do
-				local button = header.consolidated[i]
-				if button then
-					A:Update_CooldownOptions(button)
-					A:UpdateIcon(button, true)
-				end
-			end
+			A:Update_CooldownOptions(button)
+			A:UpdateIcon(button, true)
 		end
 	end
 
@@ -917,13 +803,84 @@ function A:UpdateHeader(header)
 	A:UpdateAllAuras(header)
 end
 
+function A:PLAYER_REGEN_ENABLED(event)
+	A:UnregisterEvent(event)
+	A:UpdateHeader(A.BuffFrame)
+end
+
+function A:CreateAuraButton(header, index)
+	local button = CreateFrame('Button', header.name..'Button'..index, header)
+	button:SetID(index)
+	button:Hide()
+	A:CreateIcon(button)
+	header.buttons[index] = button
+end
+
+function A:CreateBuffButton(header, name, attribute, template)
+	local button = CreateFrame('Button', name, header, template or 'SecureActionButtonTemplate')
+	button:Hide()
+	button:SetAttribute('*type2', 'cancelaura')
+	button:SetAttribute('useOnKeyDown', false)
+	A:CreateIcon(button)
+	header:SetAttribute(attribute, button)
+
+	return button
+end
+
+function A:CreateBuffButtons(header)
+	local name = header.name
+
+	header:SetAttribute('filter', header.filter)
+	header:SetAttribute('includeWeapons', 1)
+	header:SetAttribute('consolidateDuration', -1)
+	header:SetAttribute('template', 'SecureActionButtonTemplate')
+
+	for i = 1, MAX_BUFFS do
+		header.buttons[i] = A:CreateBuffButton(header, name..'Button'..i, 'child'..i)
+	end
+
+	header.enchants = {}
+	for i = 1, #enchantableSlots do
+		local button = A:CreateBuffButton(header, name..'TempEnchant'..i, 'tempEnchant'..i)
+		button.enchantIndex = i
+		header.enchants[i] = button
+	end
+
+	local proxy = A:CreateBuffButton(header, name..'Consolidate', 'consolidateProxy', 'SecureHandlerEnterLeaveTemplate')
+	header.consolidateProxy = proxy
+
+	local popup = CreateFrame('Frame', name..'ConsolidatedHolder', proxy, 'SecureHandlerBaseTemplate')
+	popup:Hide()
+	popup:SetFrameLevel(proxy:GetFrameLevel() + 5)
+	popup:SetClampedToScreen(true)
+	popup:EnableMouse(true)
+	popup:CreateBackdrop()
+	popup:SetAttribute('template', 'SecureActionButtonTemplate')
+	popup.filter = header.filter
+	popup.auraType = header.auraType
+	header.consolidateHeader = popup
+	header:SetAttribute('consolidateHeader', popup)
+
+	header.consolidated = {}
+	for i = 1, MAX_BUFFS do
+		header.consolidated[i] = A:CreateBuffButton(popup, name..'ConsolidatedButton'..i, 'child'..i)
+	end
+
+	proxy:SetFrameRef('popup', popup)
+	proxy:SetAttribute('_onenter', [[
+		local popup = self:GetFrameRef('popup')
+		popup:Show()
+		popup:RegisterAutoHide(0.3)
+		popup:AddToAutoHide(self)
+	]])
+end
+
 function A:CreateAuraHeader(filter)
 	local name, auraType = filter == 'HELPFUL' and 'ElvUIPlayerBuffs' or 'ElvUIPlayerDebuffs', filter == 'HELPFUL' and 'buffs' or 'debuffs'
 
-	local header = CreateFrame('Frame', name, E.UIParent)
+	local header = CreateFrame('Frame', name, E.UIParent, filter == 'HELPFUL' and 'SecureAuraHeaderTemplate' or nil)
 	header:SetClampedToScreen(true)
 	header:SetSize(200, 200)
-	header:Show()
 
 	header.filter = filter
 	header.auraType = auraType
@@ -931,49 +888,8 @@ function A:CreateAuraHeader(filter)
 
 	header.buttons = {}
 
-	local db = A.db[auraType]
-	local numButtons = (db.wrapAfter or 8) * (db.maxWraps or 5)
-
-	for i = 1, numButtons do
-		local button = CreateFrame('Button', name .. 'Button' .. i, header)
-		button:SetID(i)
-		button:Hide()
-		A:CreateIcon(button)
-		header.buttons[i] = button
-	end
-
 	if filter == 'HELPFUL' then
-		header.consolidatedList = {}
-
-		local holder = CreateFrame('Frame', name .. 'ConsolidatedHolder', header)
-		holder:SetClampedToScreen(true)
-		holder:SetTemplate()
-		holder:EnableMouse(true)
-		holder:Hide()
-		holder.filter = header.filter
-		holder.auraType = header.auraType
-
-		holder:SetScript('OnUpdate', function(hldr, elapsed)
-			if hldr:IsMouseOver(2, -2, -2, 2) or (header.consolidateButton and header.consolidateButton:IsMouseOver(2, -2, -2, 2)) then
-				hldr.hideTimer = 0
-			else
-				hldr.hideTimer = (hldr.hideTimer or 0) + elapsed
-				if hldr.hideTimer > 0.3 then
-					hldr:Hide()
-				end
-			end
-		end)
-
-		header.consolidatedHolder = holder
-		header.consolidated = {}
-
-		for i = 1, CONSOLIDATED_MAX_BUTTONS do
-			local button = CreateFrame('Button', name .. 'ConsolidatedButton' .. i, holder)
-			button:SetID(i)
-			button:Hide()
-			A:CreateIcon(button)
-			header.consolidated[i] = button
-		end
+		A:CreateBuffButtons(header)
 	end
 
 	-- Register events
@@ -982,8 +898,12 @@ function A:CreateAuraHeader(filter)
 	header:RegisterEvent('PLAYER_ENTERING_WORLD')
 
 	header:HookScript('OnEvent', A.Header_OnEvent)
-	header:SetScript('OnShow', A.Header_OnShow)
-	header:SetScript('OnHide', A.Header_OnHide)
+	header:HookScript('OnShow', A.Header_OnShow)
+	header:HookScript('OnHide', A.Header_OnHide)
+
+	if header.enchants then
+		header:HookScript('OnAttributeChanged', A.Header_OnAttributeChanged)
+	end
 
 	if filter == 'HELPFUL' then
 		if MasqueGroupBuffs and E.private.auras.masque.buffs then
@@ -1031,7 +951,7 @@ function A:Initialize()
 
 		hooksecurefunc('SetCVar', function(cvar)
 			if cvar and strlower(cvar) == 'consolidatebuffs' and A.BuffFrame then
-				A:UpdateAllAuras(A.BuffFrame)
+				A:UpdateHeader(A.BuffFrame)
 			end
 		end)
 	end

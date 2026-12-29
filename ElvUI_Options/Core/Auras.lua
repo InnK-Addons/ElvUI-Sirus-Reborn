@@ -91,7 +91,7 @@ do
 	local consolidateGroup = ACH:Group(L["Consolidate Buffs"], nil, -4)
 	consolidateGroup.args.description = ACH:Description(L["Buff consolidation is toggled by the 'Consolidate Buffs' checkbox in the game's Interface options."], 1)
 	consolidateGroup.args.spacer1 = ACH:Spacer(1.5, 'full')
-	consolidateGroup.args.consolidateMax = ACH:Range(L["Max Consolidated"], L["Maximum amount of consolidated buffs shown in the popup."], 2, { min = 4, max = 32, step = 1 }, 1.3, nil, nil, consolidateDisabled)
+	consolidateGroup.args.consolidateMax = ACH:Range(L["Max Consolidated"], L["Maximum amount of consolidated buffs shown in the popup."], 2, { min = 4, max = 32, step = 4 }, 1.3, nil, nil, consolidateDisabled)
 	consolidateGroup.args.consolidateDirection = ACH:Select(L["Consolidate Direction"], L["The direction the consolidated buffs will grow."], 3, C.Values.GrowthDirection, nil, 1.3, nil, nil, consolidateDisabled)
 	consolidateGroup.args.consolidateSize = ACH:Range(L["Consolidate Size"], L["Set the size of the icons in the consolidated buffs popup."], 4, { min = 12, max = 64, step = 1 }, 1.3, nil, nil, consolidateDisabled)
 
@@ -128,7 +128,6 @@ local function filterPriority(auraType, value, remove, movehere)
 end
 
 local function UpdateAuraFrames()
-	if A.BuffFrame then A:UpdateAllAuras(A.BuffFrame) end
 	if A.DebuffFrame then A:UpdateAllAuras(A.DebuffFrame) end
 	E.Libs.AceConfigRegistry:NotifyChange('ElvUI')
 end
@@ -242,7 +241,6 @@ local function GetFilterGroup(auraType)
 	}
 end
 
-Auras.args.buffs.args.filtersGroup = GetFilterGroup('buffs')
 Auras.args.debuffs.args.filtersGroup = GetFilterGroup('debuffs')
 
 for _, group in next, { Auras.args.buffs, Auras.args.debuffs } do
