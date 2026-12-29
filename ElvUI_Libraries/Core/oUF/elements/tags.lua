@@ -687,12 +687,6 @@ end
 
 -- Define WaiterHandler first
 local function WaiterHandler(handler)
-	local waiter = eventWaiters[handler]
-	if waiter then
-		waiter:Hide() -- stop the OnUpdate
-		waiter.elapsed = 0 -- reset for reuse
-	end
-
 	wipe(tempStrings)
 
 	for event in next, handler.eventHappened do
@@ -706,32 +700,10 @@ local function WaiterHandler(handler)
 	eventWaiters[handler] = nil
 end
 
-local function WaitTimer(handler, delay)
-	local frame = CreateFrame('Frame')
-	frame.elapsed = 0
-	frame.delay = delay
-	frame.handler = handler
-
-	frame:SetScript('OnUpdate', function(self, elapsed)
-		self.elapsed = self.elapsed + elapsed
-		if self.elapsed >= self.delay then
-			self:Hide()
-			WaiterHandler(self.handler)
-		end
-	end)
-
-	return frame
-end
-
 local function HandlerEvent(handler, event, unit, updateInfo)
 	handler.eventHappened[event] = true -- so we know what events fired
 
-	local waiter = eventWaiters[handler]
-	if waiter then
-		-- Reset the timer if already waiting
-		waiter.elapsed = 0
-		return
-	end
+	if eventWaiters[handler] then return end
 
 	-- we only want to show tags on validated units
 	if not ShouldUpdateTag(handler.frame, event, unit) then return end
@@ -739,11 +711,8 @@ local function HandlerEvent(handler, event, unit, updateInfo)
 	-- we only want to let auras trigger an update when they are allowed
 	if event == 'UNIT_AURA' and oUF:ShouldSkipAuraUpdate(handler.frame, event, unit, updateInfo, verifyAura) then return end
 
-	-- Create and start the waiter frame
-	waiter = WaitTimer(handler, eventTimerThreshold)
-	waiter:Show()
-
-	eventWaiters[handler] = waiter
+	eventWaiters[handler] = true
+	C_Timer.After(eventTimerThreshold, handler.WaiterHandler)
 end
 
 local function GenerateWaiter(handler)
