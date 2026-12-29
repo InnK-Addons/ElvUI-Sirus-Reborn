@@ -93,18 +93,12 @@ if SIRUS_ENABLED then
 	end)
 
 	E:AddTag('vip:name', 'UNIT_AURA', function(unit)
-		local info = C_Unit.GetClassification(unit)
-		if info and info.vipSpellID then
-			return info.vipName or (ServiceAura(unit, info.vipSpellID))
-		end
+		return (ServiceAura(unit, (select(4, C_Unit.GetVipCategoryInfo(unit)))))
 	end)
 
 	E:AddTag('vip:icon', 'UNIT_AURA', function(unit)
-		local info = C_Unit.GetClassification(unit)
-		if info and info.vipSpellID then
-			local _, icon = ServiceAura(unit, info.vipSpellID)
-			if icon then return format(ICON_FORMAT, icon) end
-		end
+		local _, icon = ServiceAura(unit, (select(4, C_Unit.GetVipCategoryInfo(unit))))
+		if icon then return format(ICON_FORMAT, icon) end
 	end)
 
 	local function PremiumAura(unit)
@@ -140,12 +134,10 @@ if SIRUS_ENABLED then
 	end)
 
 	E:AddTag('classification:sirus', 'UNIT_CLASSIFICATION_CHANGED UNIT_AURA', function(unit)
-		local info = C_Unit.GetClassification(unit)
-		if not info then return end
+		local vip = ServiceAura(unit, (select(4, C_Unit.GetVipCategoryInfo(unit))))
+		if vip then return vip end
 
-		if info.vipName then return info.vipName end
-
-		local c = info.classification
+		local c = C_Unit.GetClassification(unit)
 		if c == 'worldboss' then return L["Boss"]
 		elseif c == 'rareelite' then return L["Rare Elite"]
 		elseif c == 'elite' then return L["Elite"]

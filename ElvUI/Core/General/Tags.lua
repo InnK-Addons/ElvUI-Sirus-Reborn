@@ -561,7 +561,7 @@ E:AddTag('classpowercolor', 'UNIT_DISPLAYPOWER', function(unit)
 end)
 
 
-E:AddTag('permana', 'UNIT_DISPLAYPOWER', function(unit)
+E:AddTag('permana', 'UNIT_DISPLAYPOWER UNIT_POWER_FREQUENT UNIT_MAXPOWER', function(unit)
 	local m = UnitPowerMax(unit, SPELL_POWER_MANA)
 	if m == 0 then
 		return 0
@@ -598,15 +598,12 @@ E:AddTag('classificationcolor', 'UNIT_CLASSIFICATION_CHANGED', function(unit)
 	local c = UnitClassification(unit)
 
 	if GetUnitClassification then
-		local info = GetUnitClassification(unit)
-		if info then
-			local color = info.vipCategory and info.color
-			if color and color.r then
-				return Hex(color.r, color.g, color.b)
-			end
-
-			c = info.classification or c
+		local classification, _, color, category = GetUnitClassification(unit)
+		if category and category > 0 and color and color.r then
+			return Hex(color.r, color.g, color.b)
 		end
+
+		c = classification or c
 	end
 
 	if c == 'rare' or c == 'elite' then

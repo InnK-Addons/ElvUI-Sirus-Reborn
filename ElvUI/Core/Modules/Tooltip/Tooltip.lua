@@ -337,8 +337,7 @@ function TT:SetUnitText(tt, unit, isPlayerUnit)
 			local level = UnitLevel(unit)
 			local creatureClassification
 			if TT.db.sirusClassification and C_Unit_GetClassification then
-				local info = C_Unit_GetClassification(unit)
-				creatureClassification = info and info.classification
+				creatureClassification = C_Unit_GetClassification(unit)
 			end
 			if not creatureClassification then
 				creatureClassification = UnitClassification(unit)
