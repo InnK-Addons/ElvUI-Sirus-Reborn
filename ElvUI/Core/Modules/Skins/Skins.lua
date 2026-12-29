@@ -1609,7 +1609,8 @@ local function IconBorderColor(border, r, g, b, a)
 end
 
 local function IconBorderVertexColor(border)
-	IconBorderColor(border, border:GetVertexColor())
+	local r, g, b = border:GetVertexColor()
+	IconBorderColor(border, r, g, b)
 end
 
 local function IconBorderHide(border)
