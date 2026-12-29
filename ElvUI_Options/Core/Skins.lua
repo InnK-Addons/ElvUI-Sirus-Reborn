@@ -3,11 +3,13 @@ local C, L = unpack(E.Config)
 local BL = E:GetModule('Blizzard')
 local ACH = E.Libs.ACH
 
+local _G = _G
 local pairs = pairs
 local format = format
 
 local toggles = {
 	achievement = L["ACHIEVEMENTS"],
+	adventCalendar = _G.ADVENT_CALENDAR_TITLE,
 	auctionhouse = L["AUCTIONS"],
 	bags = L["Bags"],
 	bgmap = L["BG Map"],
@@ -59,6 +61,7 @@ local toggles = {
 	collections = L["Collections"],
 	customizations = L["Customizations"],
 	dummycontrol = L["Dummy Control"],
+	editMode = HUD_EDIT_MODE_TITLE,
 	encounterjournal = L["Encounter Journal"],
 	gbank = GUILD_BANK,
 	gmchat = GM_CHAT,
