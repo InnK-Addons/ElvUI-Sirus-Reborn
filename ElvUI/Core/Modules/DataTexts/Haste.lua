@@ -22,7 +22,7 @@ local haste, hastePercent
 local displayString, db = ''
 
 local casterClass = { MAGE = true, WARLOCK = true, PRIEST = true }
-local hybridClass = { DRUID = true, SHAMAN = true, PALADIN = true }
+local hybridClass = { DRUID = true, SHAMAN = true, PALADIN = true, MONK = true }
 
 local function IsCaster()
 	return casterClass[E.myclass] or (hybridClass[E.myclass] and E.myrole == 'HEALER') or false
