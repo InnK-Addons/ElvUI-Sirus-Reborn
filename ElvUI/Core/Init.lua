@@ -182,12 +182,16 @@ do
 	local GetActiveTalentGroup = GetActiveTalentGroup
 	local GetTalentTabInfo = GetTalentTabInfo
 	local C_Talent = _G.C_Talent
-	local C_GlobalStorage = _G.C_GlobalStorage
 	local GetSpecializationInfoForClassID = _G.GetSpecializationInfoForClassID
+	local inspectGUID
+	local inspectWatcher = CreateFrame('Frame')
+	inspectWatcher:RegisterEvent('INSPECT_READY')
+	inspectWatcher:SetScript('OnEvent', function(_, _, guid) inspectGUID = guid end)
+
 	local LGTRoleTable = {melee = 'DAMAGER', caster = 'DAMAGER', healer = 'HEALER', tank = 'TANK'}
 
 	local function IsSpecInfoReady()
-		return not (C_GlobalStorage and C_GlobalStorage.GetVar) or C_GlobalStorage.GetVar('ASMSG_SPEC_INFO') ~= nil
+		return C_Talent.IsSpecInfoLoaded()
 	end
 	E.IsSpecInfoReady = IsSpecInfoReady
 
@@ -206,7 +210,7 @@ do
 	}
 
 	local function GetSpecialization(isInspect, isPet, specGroup)
-		if not isInspect and not isPet and C_Talent and IsSpecInfoReady() then
+		if not isInspect and not isPet and IsSpecInfoReady() then
 			local index = C_Talent.GetCurrentSpecTabIndex()
 			if index and index > 0 then
 				local name, _, points = GetTalentTabInfo(index)
@@ -243,6 +247,11 @@ do
 					c3 = select(3, LGT:GetTalentTabInfo(unit, 3, talentGroup))
 				else
 					_, c1, c2, c3 = LGT:GetUnitTalentSpec(unit, talentGroup)
+					if not c1 and UnitGUID(unit) == inspectGUID then
+						c1 = select(3, GetTalentTabInfo(1, true))
+						c2 = select(3, GetTalentTabInfo(2, true))
+						c3 = select(3, GetTalentTabInfo(3, true))
+					end
 				end
 
 				local maxPoints, tab = 0, 0
@@ -255,7 +264,17 @@ do
 					if tab == 3 then
 						index = 4
 					else
-						local points = LGT:UnitHasTalent(unit, GetSpellInfo(57881))
+						local talent = GetSpellInfo(57881)
+						local points = LGT:UnitHasTalent(unit, talent)
+						if not points and UnitGUID(unit) == inspectGUID then
+							for i = 1, GetNumTalents(2, true) do
+								local name, _, _, _, rank = GetTalentInfo(2, i, true)
+								if name == talent then
+									points = rank
+									break
+								end
+							end
+						end
 						index = (points and points > 0) and 3 or 2
 					end
 				end
