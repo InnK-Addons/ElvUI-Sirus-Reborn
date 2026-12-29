@@ -28,13 +28,19 @@ local function MerchantItemButton_AltStackBuy(button, mouseButton)
 	if price and price > 0 then purchases = math.min(purchases, floor(GetMoney() / price)) end
 
 	if extendedCost then
-		local honor, arena, itemCount = GetMerchantItemCostInfo(index)
-		if honor and honor > 0 then purchases = math.min(purchases, floor((GetHonorCurrency() or 0) / honor)) end
-		if arena and arena > 0 then purchases = math.min(purchases, floor((GetArenaCurrency() or 0) / arena)) end
-		for i = 1, itemCount or 0 do
-			local _, cost, itemLink = GetMerchantItemCostItem(index, i)
-			if not itemLink or not cost or cost <= 0 then return true end
-			purchases = math.min(purchases, floor(GetItemCount(itemLink) / cost))
+		for i = 1, GetMerchantItemCostInfo(index) or 0 do
+			local _, cost, itemLink, currencyName = GetMerchantItemCostItem(index, i)
+			local owned = itemLink and GetItemCount(itemLink)
+			if currencyName then
+				for id, name in next, E.DataTexts.CurrencyList do
+					if name == currencyName and tonumber(id) then
+						owned = select(2, GetCurrencyInfo(tonumber(id)))
+						break
+					end
+				end
+			end
+			if not owned or not cost or cost <= 0 then return true end
+			purchases = math.min(purchases, floor(owned / cost))
 		end
 	end
 
