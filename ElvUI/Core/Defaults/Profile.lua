@@ -4552,7 +4552,7 @@ P.actionbar = {
 		backdropSpacing = 2,
 		alpha = 1,
 		inheritGlobalFade = false,
-		visibility = "[pet,novehicleui,nobonusbar:5] show;hide"
+		visibility = "[pet,novehicleui,nooverridebar,nopossessbar,nobonusbar:5] show;hide"
 	},
 	stanceBar = {
 		enabled = true,
