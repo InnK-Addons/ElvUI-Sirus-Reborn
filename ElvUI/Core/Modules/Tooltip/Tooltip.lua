@@ -493,7 +493,7 @@ function TT:GameTooltip_OnTooltipSetUnit(data)
 
 	if unit and not isPlayerUnit and TT:IsModKeyDown() then
 		local guid = (data and data.guid) or UnitGUID(unit) or ''
-		local id = tonumber(strsub(guid, 8, 12), 16)
+		local id = tonumber(strsub(guid, 6, 10), 16)
 		if id then -- NPC ID's
 			self:AddLine(format(IDLine, _G.ID, id))
 		end
