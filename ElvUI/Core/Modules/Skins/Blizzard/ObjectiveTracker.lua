@@ -661,6 +661,8 @@ ForceScenarioBarFill = function(bar, progressBar)
 end
 
 local function FixScenarioBarArt(module, key)
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.objectiveTracker then return end
+
 	local progressBars = module.usedProgressBars
 	local progressBar = progressBars and progressBars[key]
 	if not progressBar then return end
