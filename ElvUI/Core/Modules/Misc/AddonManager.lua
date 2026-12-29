@@ -818,8 +818,8 @@ function AM:Show()
 	if _G.GameMenuFrame and _G.GameMenuFrame:IsShown() then
 		HideUIPanel(_G.GameMenuFrame)
 	end
-	if _G.AddOnList and _G.AddOnList:IsShown() then
-		HideUIPanel(_G.AddOnList)
+	if _G.AddonList and _G.AddonList:IsShown() then
+		HideUIPanel(_G.AddonList)
 	end
 
 	AM:BuildList()
@@ -850,7 +850,6 @@ function AM:SetupGameMenu()
 	if not frame or frame.AddonManagerButton then return end
 
 	local button = _G.GameMenuButtonAddons
-	if _G.GameMenuButtonAddOns then _G.GameMenuButtonAddOns:SetParent(E.HiddenFrame) end
 
 	if not button then
 		local elvui = frame.ElvUI
