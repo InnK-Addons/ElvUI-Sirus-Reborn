@@ -599,9 +599,9 @@ function CH:AddMessageEdits(frame, msg, isHistory, historyTime)
 	return msg
 end
 
-function CH:AddMessage(msg, infoR, infoG, infoB, infoID, accessID, typeID, event, eventArgs, msgFormatter, isHistory, historyTime)
+function CH:AddMessage(msg, infoR, infoG, infoB, infoID, addToStart, accessID, typeID, isHistory, historyTime)
 	local body = CH:AddMessageEdits(self, msg, isHistory, historyTime)
-	self.OldAddMessage(self, body, infoR, infoG, infoB, infoID, accessID, typeID, event, eventArgs, msgFormatter)
+	self.OldAddMessage(self, body, infoR, infoG, infoB, infoID, addToStart, accessID, typeID)
 end
 
 local function UpdateAltArrowKeyMode(chat)
@@ -1845,7 +1845,7 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 		if chatGroup == 'WHISPER' or chatGroup == 'BN_WHISPER' then
 			if frame.privateMessageList and not frame.privateMessageList[strlower(arg2)] then
 				return true
-			elseif frame.excludePrivateMessageList and frame.excludePrivateMessageList[strlower(arg2)] then
+			elseif frame.excludePrivateMessageList and frame.excludePrivateMessageList[strlower(arg2)] and GetCVar(chatGroup == 'WHISPER' and 'whisperMode' or 'bnWhisperMode') ~= 'popout_and_inline' then
 				return true
 			end
 		end
@@ -1879,7 +1879,7 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 		if (chatType == 'SYSTEM' or chatType == 'SKILL' or chatType == 'LOOT' or chatType == 'CURRENCY' or chatType == 'MONEY' or
 		chatType == 'OPENING' or chatType == 'TRADESKILLS' or chatType == 'PET_INFO' or chatType == 'TARGETICONS' or chatType == 'BN_WHISPER_PLAYER_OFFLINE') then
 			if chatType == 'SYSTEM' and notChatHistory then
-				arg1 = CH:ExtendWhoMessage(frame, arg1) or arg1
+				arg1 = C_Chat.CreateHyperlinks(CH:ExtendWhoMessage(frame, arg1) or arg1)
 			end
 
 			frame:AddMessage(arg1, info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
@@ -1891,9 +1891,9 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 			frame:AddMessage(arg1, info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif strsub(chatType,1,11) == 'ACHIEVEMENT' then
 			-- Append [Share] hyperlink
-			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, nil, nil, nil, nil, nil, isHistory, historyTime)
+			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif strsub(chatType,1,18) == 'GUILD_ACHIEVEMENT' then
-			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, nil, nil, nil, nil, nil, isHistory, historyTime)
+			frame:AddMessage(format(arg1, GetPlayerLink(arg2, format('[%s]', coloredName))), info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif chatType == 'PING' then
 			frame:AddMessage(format(_G.CHAT_PING_GET, arg2)..arg1, info.r, info.g, info.b, info.id, false, nil, nil, isHistory, historyTime)
 		elseif chatType == 'IGNORED' then
@@ -1947,7 +1947,7 @@ function CH:ChatFrame_MessageEventHandler(frame, event, arg1, arg2, arg3, arg4, 
 			local typeID = _G.ChatHistory_GetAccessID(infoType, chatTarget, arg12 or arg13)
 			local body = CH:MessageFormatter(frame, info, chatType, chatGroup, chatTarget, channelLength, coloredName, historySavedName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, isHistory, historyTime, historyName, historyBTag) or arg1
 
-			frame:AddMessage(body, info.r, info.g, info.b, info.id, accessID, typeID, event, _, _, isHistory, historyTime)
+			frame:AddMessage(body, info.r, info.g, info.b, info.id, false, accessID, typeID, isHistory, historyTime)
 		end
 
 		if notChatHistory and (chatType == 'WHISPER' or chatType == 'BN_WHISPER') then
