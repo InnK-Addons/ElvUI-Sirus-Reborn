@@ -839,8 +839,12 @@ do
 		'MultiBarRight',
 		'MultiBarBottomLeft',
 		'MultiBarBottomRight',
+		'MultiBar5',
+		'MultiBar6',
+		'MultiBar7',
 		'MainMenuBar',
-		'PetActionBarFrame'
+		'PetActionBarFrame',
+		'PossessActionBar'
 	}
 
 	function AB:ButtonEventsRegisterFrame(added)
@@ -914,6 +918,9 @@ do
 			'MultiBarBottomRightButton',
 			'MultiBarRightButton',
 			'MultiBarLeftButton',
+			'MultiBar5Button',
+			'MultiBar6Button',
+			'MultiBar7Button',
 		}
 
 		if not secureHider then
@@ -1155,6 +1162,26 @@ do
 	local ticker
 	local active, wanted = {}, {}
 
+	local usableHighlight = {
+		[5308] = true, [6572] = true, [6574] = true, [6785] = true, [6787] = true, [7379] = true, [7384] = true,
+		[9866] = true, [9867] = true, [11600] = true, [11601] = true, [20658] = true, [20660] = true, [20661] = true,
+		[20662] = true, [25234] = true, [25236] = true, [25269] = true, [25288] = true, [27005] = true, [30357] = true,
+		[47470] = true, [47471] = true, [48578] = true, [48579] = true, [56815] = true, [57823] = true,
+		[307935] = true, [307972] = true, [308044] = true, [308086] = true, [308087] = true,
+	}
+
+	local function IsHighlighted(action)
+		local spellID = C_ActionBar.GetSpellID(action)
+		if not spellID then return end
+
+		if usableHighlight[spellID] then
+			local usable, noMana = IsUsableAction(action)
+			return usable or noMana
+		end
+
+		return isOverlayed(spellID)
+	end
+
 	-- The glow settings can stop all effects without changing the action slots.
 	hooksecurefunc(E, 'StopAllCustomGlows', function() wipe(active) end)
 
@@ -1166,8 +1193,7 @@ do
 			if bar:IsVisible() and bar:GetEffectiveAlpha() > 0 then
 				for _, button in ipairs(bar.buttons) do
 					if button:IsVisible() and button._state_type == 'action' and button._state_action then
-						local spellID = C_ActionBar.GetSpellID(button._state_action)
-						if spellID and isOverlayed(spellID) then wanted[button] = true end
+						if IsHighlighted(button._state_action) then wanted[button] = true end
 					end
 				end
 			end
