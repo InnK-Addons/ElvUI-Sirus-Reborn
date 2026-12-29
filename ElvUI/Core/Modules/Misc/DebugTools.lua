@@ -16,7 +16,7 @@ function D:ModifyErrorFrame()
 	ScriptErrorsFrameScrollFrameText.cursorHeight = 0
 	ScriptErrorsFrameScrollFrameText:SetScript("OnEditFocusGained", nil)
 
-	hooksecurefunc("ScriptErrorsFrame_Update", function()
+	hooksecurefunc(ScriptErrorsFrame, "Update", function()
 		if GetCVarBool("scriptErrors") then
 			ScriptErrorsFrameScrollFrameText:HighlightText(0, 0)
 		end
@@ -102,7 +102,7 @@ function D:PositionErrorFrame()
 	end)
 end
 
-function D:ScriptErrorsFrame_UpdateButtons()
+function D:UpdateButtons()
 	local numErrors = #ScriptErrorsFrame.order
 	local index = ScriptErrorsFrame.index
 	if numErrors == 0 then
@@ -123,8 +123,8 @@ function D:ScriptErrorsFrame_UpdateButtons()
 	end
 end
 
-function D:ScriptErrorsFrame_OnError(_, keepHidden)
-	if keepHidden or D.MessagePrinted or not InCombatLockdown() or not GetCVarBool("scriptErrors") then return end
+function D:DisplayMessageInternal()
+	if D.MessagePrinted or not InCombatLockdown() or not GetCVarBool("scriptErrors") then return end
 
 	E:Print(L["|cFFE30000Lua error recieved. You can view the error message when you exit combat."])
 	D.MessagePrinted = true
@@ -146,12 +146,7 @@ end
 function D:TaintError(event, addonName, addonFunc)
 	if not GetCVarBool("scriptErrors") or E.db.general.taintLog ~= true then return end
 
-	if not ScriptErrorsFrame_OnError then
-		LoadAddOn("Blizzard_DebugTools")
-		if not ScriptErrorsFrame_OnError then return end
-	end
-
-	ScriptErrorsFrame_OnError(format(L["%s: %s tried to call the protected function '%s'."], event, addonName or "<name>", addonFunc or "<func>"), false)
+	geterrorhandler()(format(L["%s: %s tried to call the protected function '%s'."], event, addonName or "<name>", addonFunc or "<func>"))
 end
 
 function D:StaticPopup_Show(name)
@@ -162,8 +157,8 @@ end
 
 function D:SetupErrorFrame()
 	D:ModifyErrorFrame()
-	D:SecureHook("ScriptErrorsFrame_UpdateButtons")
-	D:SecureHook("ScriptErrorsFrame_OnError")
+	D:SecureHook(ScriptErrorsFrame, "UpdateButtons")
+	D:SecureHook(ScriptErrorsFrame, "DisplayMessageInternal")
 end
 
 function D:Initialize()
@@ -173,7 +168,7 @@ function D:Initialize()
 
 	D:PositionErrorFrame()
 
-	S:AddCallbackForAddon("Blizzard_DebugTools", "ElvUI_DebugTools", D.SetupErrorFrame, nil, nil, 1)
+	D:SetupErrorFrame()
 
 	D:SecureHook("StaticPopup_Show")
 	D:RegisterEvent("PLAYER_REGEN_DISABLED")

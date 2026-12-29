@@ -10,7 +10,7 @@ local select = select
 
 local PlaySound = PlaySound
 
-S:AddCallbackForAddon('Blizzard_DebugTools', 'Skin_Blizzard_DebugTools', function()
+S:AddCallback('Skin_ScriptErrorsFrame', function()
 	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.debug then return end
 
 	_G.ScriptErrorsFrame:SetParent(E.UIParent)
@@ -32,16 +32,20 @@ S:AddCallbackForAddon('Blizzard_DebugTools', 'Skin_Blizzard_DebugTools', functio
 	_G.ScriptErrorsFrameScrollFrameScrollBar:Point('TOPLEFT', _G.ScriptErrorsFrameScrollFrame, 'TOPRIGHT', 4, -18)
 	_G.ScriptErrorsFrameScrollFrameScrollBar:Point('BOTTOMLEFT', _G.ScriptErrorsFrameScrollFrame, 'BOTTOMRIGHT', 4, 17)
 
-	_G.EventTraceFrame:StripTextures()
-	_G.EventTraceFrame:SetTemplate('Transparent')
-	S:HandleSliderFrame(_G.EventTraceFrameScroll)
-
 	for i = 1, _G.ScriptErrorsFrame:GetNumChildren() do
 		local child = select(i, _G.ScriptErrorsFrame:GetChildren())
 		if child:IsObjectType('Button') and not child:GetName() then
 			S:HandleButton(child)
 		end
 	end
+end)
+
+S:AddCallbackForAddon('Blizzard_DebugTools', 'Skin_Blizzard_DebugTools', function()
+	if not E.private.skins.blizzard.enable or not E.private.skins.blizzard.debug then return end
+
+	_G.EventTraceFrame:StripTextures()
+	_G.EventTraceFrame:SetTemplate('Transparent')
+	S:HandleSliderFrame(_G.EventTraceFrameScroll)
 
 	-- Tooltips
 	if E.private.skins.blizzard.tooltip then
