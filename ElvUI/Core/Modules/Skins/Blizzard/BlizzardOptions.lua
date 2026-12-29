@@ -122,6 +122,7 @@ S:AddCallback("Skin_BlizzardOptions", function()
 
 	-- Chat Config
 	ChatConfigFrame:StripTextures()
+	ChatConfigFrame.Header:StripTextures()
 	ChatConfigFrame:SetTemplate("Transparent")
 	ChatConfigCategoryFrame:SetTemplate("Transparent")
 	ChatConfigBackgroundFrame:SetTemplate("Transparent")
@@ -203,12 +204,14 @@ S:AddCallback("Skin_BlizzardOptions", function()
 	end
 
 	S:HandleButton(ChatConfigFrameDefaultButton)
+	S:HandleButton(ChatConfigFrame.RedockButton)
 	S:HandleButton(CombatLogDefaultButton)
 	S:HandleButton(ChatConfigFrameCancelButton)
 	S:HandleButton(ChatConfigFrameOkayButton)
 
 	ChatConfigFrameDefaultButton:Width(125)
 	ChatConfigFrameDefaultButton:Point("BOTTOMLEFT", 12, 8)
+	ChatConfigFrame.RedockButton:Point("BOTTOMLEFT", ChatConfigFrameDefaultButton, "BOTTOMRIGHT", 1, 0)
 
 	ChatConfigFrameCancelButton:Point("BOTTOMRIGHT", -1, 8)
 
