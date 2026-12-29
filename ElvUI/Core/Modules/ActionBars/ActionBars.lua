@@ -1361,6 +1361,10 @@ end
 
 function AB:RegisterMacro(addon)
 	if addon == 'Blizzard_MacroUI' then
+		if AB:IsHooked('LoadAddOn') then
+			AB:Unhook('LoadAddOn')
+		end
+
 		for i = 1, MAX_ACCOUNT_MACROS do
 			local button = _G['MacroButton'..i]
 			button:HookScript('OnEnter', function(b) AB:BindUpdate(b, 'MACRO') end)
