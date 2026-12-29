@@ -17,7 +17,6 @@ local GetExistingSocketInfo = GetExistingSocketInfo
 local GetNewSocketInfo = GetNewSocketInfo
 local GetItemGem = GetItemGem
 local SocketInventoryItem = SocketInventoryItem
-local SendServerMessage = SendServerMessage
 local GetItemInfo = GetItemInfo
 local GetItemInfoInstant = GetItemInfoInstant
 local UnitClass = UnitClass

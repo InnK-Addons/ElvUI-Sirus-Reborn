@@ -407,40 +407,6 @@ function M:RestoreIcon(frame)
 	M:SetScale(frame, 1)
 end
 
-local function UpdateDifficultyArt()
-	local texture = _G.MiniMapInstanceDifficultyTexture
-	if not texture then return end
-
-	local _, instanceType, difficultyIndex, _, maxPlayers, playerDifficulty, isDynamic = GetInstanceInfo()
-	local isMythic = instanceType == 'party' and difficultyIndex == 3
-	local isHeroic
-	if instanceType == 'party' then
-		isHeroic = difficultyIndex == 2
-	elseif instanceType == 'raid' then
-		isHeroic = (isDynamic and playerDifficulty == 1) or (not isDynamic and difficultyIndex > 2)
-	end
-
-	texture:SetTexture([[Interface\Minimap\UI-DungeonDifficulty-Button]])
-	texture:SetSize(64, 46)
-	texture:ClearAllPoints()
-	texture:SetPoint('CENTER')
-
-	if isMythic then
-		texture:SetTexCoord(0.25, 0.5, 0.0703125, 0.4296875)
-	elseif isHeroic then
-		texture:SetTexCoord(0, 0.25, 0.0703125, 0.4140625)
-	else
-		texture:SetTexCoord(0, 0.25, 0.5703125, 0.9140625)
-	end
-
-	local text = _G.MiniMapInstanceDifficultyText
-	if text then
-		local xOffset = (maxPlayers and maxPlayers >= 10 and maxPlayers <= 19) and -1 or 0
-		text:ClearAllPoints()
-		text:SetPoint('CENTER', xOffset, (isMythic or isHeroic) and -9 or 5)
-	end
-end
-
 function M:HandleDifficulty(difficulty, cluster, hidden)
 	if not difficulty then return end
 
@@ -449,8 +415,6 @@ function M:HandleDifficulty(difficulty, cluster, hidden)
 		difficulty:SetSize(38, 46)
 		if difficulty.Background then difficulty.Background:Kill() end
 		if difficulty.Border then difficulty.Border:Kill() end
-		difficulty:HookScript('OnEvent', UpdateDifficultyArt)
-		UpdateDifficultyArt()
 	end
 
 	local text = _G.MiniMapInstanceDifficultyText or difficulty.Text
