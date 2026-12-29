@@ -175,8 +175,8 @@ E.PriestColors = { r = 0.99, g = 0.99, b = 0.99, colorStr = 'fffcfcfc' }
 
 E.DispelClasses = {
 	PRIEST = {Magic = true, Disease = true},
-	SHAMAN = {Magic = false, Curse = true},
-	PALADIN = {Poison = true, Magic = false, Disease = true},
+	SHAMAN = {Magic = false, Poison = true, Disease = true},
+	PALADIN = {Poison = true, Magic = true, Disease = true},
 	MAGE = {Curse = true},
 	DRUID = {Magic = false, Curse = true, Poison = true},
 	MONK = {Poison = true, Disease = true}

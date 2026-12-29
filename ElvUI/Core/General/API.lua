@@ -17,6 +17,7 @@ local CopyTable = CopyTable
 local CreateFrame = CreateFrame
 local GetBattlefieldArenaFaction = GetBattlefieldArenaFaction
 local GetCVarBool = GetCVarBool
+local IsSpellKnown = IsSpellKnown
 local GetCurrencyListLink = GetCurrencyListLink
 local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
 local GetDungeonDifficultyID = GetDungeonDifficultyID
@@ -528,6 +529,7 @@ end
 
 function E:IsDispellableByMe(debuffType)
 	if not E.DispelClasses[E.myclass] then return end
+	if debuffType == 'Curse' and E.myclass == 'SHAMAN' then return IsSpellKnown(51886) end
 	if E.DispelClasses[E.myclass][debuffType] then return true end
 end
 
