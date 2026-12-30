@@ -3,6 +3,7 @@
 ## Author: Elv, Simpy - Backported by Bunny67, Loaal, Apollyonn, Crum, Accidev, Рэйнбоу
 ## Version: 9.10.0
 ## Interface: 50400
+## Dependencies: !InnK-Libs
 ## X-oUF: ElvUF
 
 Libs.xml
